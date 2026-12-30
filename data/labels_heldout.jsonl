@@ -1,0 +1,9 @@
+{"id":"H-01","change":"deleted data retention 90 to 30 days","file":"support/account-deletion.md","line":5,"type":"direct","expected":"conflict"}
+{"id":"H-02","change":"deleted data retention 90 to 30 days","file":"marketing/security-overview.md","line":6,"type":"paraphrase","expected":"conflict"}
+{"id":"H-03","change":"admin session timeout 24 to 12 hours","file":"marketing/enterprise-onepager.md","line":6,"type":"direct","expected":"conflict"}
+{"id":"H-04","change":"standard api rate limit 60 to 120 req/min","file":"support/api-quickstart.md","line":5,"type":"direct","expected":"conflict"}
+{"id":"H-05","change":"standard api rate limit 60 to 120 req/min","file":"marketing/faq.md","line":9,"type":"direct","expected":"conflict"}
+{"id":"H-06","change":"webhook retry window 72 to 48 hours","file":"support/api-quickstart.md","line":6,"type":"direct","expected":"conflict"}
+{"id":"HT-01","change":"deleted data retention 90 to 30 days","file":"support/eu-data-residency.md","line":5,"type":"scope","expected":"no_conflict"}
+{"id":"HT-02","change":"deleted data retention 90 to 30 days","file":"emails/security-audit-notice.md","line":8,"type":"trap","expected":"no_conflict"}
+{"id":"HT-03","change":"standard api rate limit 60 to 120 req/min","file":"marketing/changelog-q4.md","line":6,"type":"trap","expected":"no_conflict"}
