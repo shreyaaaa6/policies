@@ -1,0 +1,18 @@
+{"id":"C-01","change":"refund window 30 to 14 days","file":"support/refund-howto.md","line":5,"type":"direct","expected":"conflict"}
+{"id":"C-02","change":"refund window 30 to 14 days","file":"emails/refund-confirmation.md","line":5,"type":"paraphrase","expected":"conflict"}
+{"id":"C-03","change":"refund window 30 to 14 days","file":"marketing/faq.md","line":5,"type":"direct","expected":"conflict"}
+{"id":"C-04","change":"pro uptime 99.5% to 99.9%","file":"support/sla-credits.md","line":5,"type":"direct","expected":"conflict"}
+{"id":"C-05","change":"p1 first response 1 hour to 30 minutes","file":"support/sla-credits.md","line":6,"type":"direct","expected":"conflict"}
+{"id":"C-06","change":"starter price $15 to $19 per seat","file":"emails/trial-welcome.md","line":7,"type":"paraphrase","expected":"conflict"}
+{"id":"C-07","change":"starter price $15 to $19 per seat","file":"marketing/pricing-page.md","line":5,"type":"direct","expected":"conflict"}
+{"id":"C-08","change":"free trial 21 to 14 days","file":"emails/trial-welcome.md","line":5,"type":"direct","expected":"conflict"}
+{"id":"C-09","change":"free trial 21 to 14 days","file":"marketing/pricing-page.md","line":7,"type":"direct","expected":"conflict"}
+{"id":"C-10","change":"free trial 21 to 14 days","file":"support/data-import-guide.md","line":6,"type":"paraphrase","expected":"conflict"}
+{"id":"C-11","change":"pro storage 25 GB to 50 GB","file":"marketing/pricing-page.md","line":11,"type":"direct","expected":"conflict"}
+{"id":"C-12","change":"onboarding call threshold 5+ to 10+ seats","file":"emails/onboarding-invite.md","line":5,"type":"paraphrase","expected":"conflict"}
+{"id":"T-01","change":"refund window 30 to 14 days","file":"support/enterprise-refunds.md","line":5,"type":"scope","expected":"no_conflict"}
+{"id":"T-02","change":"refund window 30 to 14 days","file":"support/legacy-2024-archive.md","line":5,"type":"scope","expected":"no_conflict"}
+{"id":"T-03","change":"starter price $15 to $19 per seat","file":"support/legacy-2024-archive.md","line":5,"type":"scope","expected":"no_conflict"}
+{"id":"T-04","change":"p1 first response 1 hour to 30 minutes","file":"marketing/case-study-acme.md","line":6,"type":"trap","expected":"no_conflict"}
+{"id":"T-05","change":"pro storage 25 GB to 50 GB","file":"marketing/changelog-q4.md","line":5,"type":"trap","expected":"no_conflict"}
+{"id":"T-06","change":"p1 first response 1 hour to 30 minutes","file":"marketing/changelog-q4.md","line":7,"type":"trap","expected":"no_conflict"}
