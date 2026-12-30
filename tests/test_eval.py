@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from ripple.baseline import run_keyword_baseline
 from ripple.eval import LabelItem, PredictedFlag, evaluate, load_labels
 
 
@@ -34,3 +35,14 @@ def test_load_dev_labels() -> None:
     assert len(labels) == 18
     assert sum(1 for lbl in labels if lbl.expected == "conflict") == 12
     assert sum(1 for lbl in labels if lbl.expected == "no_conflict") == 6
+
+
+def test_keyword_baseline_runs_on_dev_set() -> None:
+    """Keyword baseline runs cleanly on data/docs and produces measurable flags."""
+    root = Path(__file__).resolve().parent.parent
+    labels = load_labels(root / "data" / "labels_dev.jsonl")
+    preds = run_keyword_baseline(root / "data" / "docs", [lbl.change for lbl in labels])
+    metrics = evaluate(labels, preds)
+    assert metrics.total_conflicts == 12
+    assert len(preds) > 0
+
