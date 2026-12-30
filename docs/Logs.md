@@ -46,3 +46,12 @@ Commits: `26e4f71` (`data: add core policy documents`), `afdce3b` (`data: add do
 Tests / results: verified all 24 document line numbers and JSONL label files; `python -m pytest -v` -> 1 passed.
 Problems: none.
 Next: request approval for Phase 2 (Claim extraction).
+
+## 2026-12-30 | Day 1 | Phase 2
+Task: R-04 Claim schema and ingestion, R-05 Model wrapper and cache, R-06 Extraction with quote check.
+Approved by Shreya: yes.
+Done: implemented `ripple/schema.py`, `ripple/ingest.py`, `ripple/llm.py` (with SQLite cache), `ripple/extract.py` (with verbatim quote verification and prompt-injection framing), and `ripple/store.py` (SQLite persistence), plus unit tests for all modules.
+Commits: `5a2073e` (`feat(schema): add claim model`), `abd6ae1` (`feat(ingest): split markdown with line numbers`), `e5c34ed` (`feat(llm): add provider wrapper with cache`), `1db1c69` (`feat(extract): extract claims`), `8b5aa0e` (`test(extract): reject quotes missing from source`), `feat(store): save claims in sqlite`.
+Tests / results: `python -m pytest -v` -> 10 passed.
+Problems: `.env` / `LLM_API_KEY` not yet configured, so live LLM extraction across `data/docs/` has not been executed yet (tests use mock transport).
+Next: configure `.env` to run live dev extraction (D-008) or request approval for Phase 3 (Matching and evaluation).
