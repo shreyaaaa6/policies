@@ -3,7 +3,9 @@
 from pathlib import Path
 
 from ripple.cli import check_changed_files
+from ripple.report import STICKY_MARKER, render_pr_comment
 from ripple.risk import load_risk_config, resolve_owner, score_risk
+from ripple.schema import Finding
 
 
 def test_risk_scoring_and_owners_from_yaml() -> None:
@@ -47,4 +49,27 @@ def test_cli_check_changed_files_finds_conflicts() -> None:
     assert len(findings) >= 1
     assert any(f.file == "support/refund-howto.md" for f in findings)
     assert all(f.risk in {"High", "Medium", "Low"} for f in findings)
+
+
+def test_render_pr_comment_includes_sticky_marker() -> None:
+    """PR comment includes sticky marker for both empty and non-empty findings."""
+    empty = render_pr_comment([])
+    assert STICKY_MARKER in empty
+    assert "No downstream policy conflicts" in empty
+
+    finding = Finding(
+        id="fnd-1",
+        changed_claim="refund window 14 days",
+        affected_claim="30-day money-back guarantee",
+        file="support/refund-howto.md",
+        line=5,
+        reason="duration mismatch: doc has '30-day', policy is '14 days'",
+        risk="High",
+        owner="@support-ops",
+    )
+    rendered = render_pr_comment([finding])
+    assert STICKY_MARKER in rendered
+    assert "`support/refund-howto.md`" in rendered
+    assert "@support-ops" in rendered
+
 
