@@ -4,8 +4,8 @@ Status: TODO, DOING, DONE, BLOCKED, DROPPED. Priority: P0 must, P1 should, P2 st
 | ID | Item | Phase | Priority | Status |
 |---|---|---|---|---|
 | R-01 | Repo scaffold and tests | 0 | P0 | DONE |
-| R-02 | Fictional document set | 1 | P0 | TODO |
-| R-03 | Labels, traps, held-out split | 1 | P0 | TODO |
+| R-02 | Fictional document set | 1 | P0 | DONE |
+| R-03 | Labels, traps, held-out split | 1 | P0 | DONE |
 | R-04 | Claim schema and ingestion | 2 | P0 | TODO |
 | R-05 | Model wrapper and cache | 2 | P0 | TODO |
 | R-06 | Extraction with quote check | 2 | P0 | TODO |

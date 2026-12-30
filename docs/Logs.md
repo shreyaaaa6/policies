@@ -37,3 +37,12 @@ Commits: `docs: accept decisions D-003 to D-008`.
 Tests / results: `python -m pytest -v` -> 1 passed.
 Problems: none.
 Next: request approval for Phase 1 (Dataset and labels).
+
+## 2026-12-30 | Day 1 | Phase 1
+Task: R-02 Fictional document set & R-03 Labels, traps, held-out split.
+Approved by Shreya: yes.
+Done: created 24 Markdown documents under `data/docs/` (6 core policies, 12 downstream support/email/marketing docs, 6 traps/scope variants); labelled 18 dev items (12 conflicts, 6 traps/scope) in `data/labels_dev.jsonl` and 9 held-out items (6 conflicts, 3 traps/scope) in `data/labels_heldout.jsonl`.
+Commits: `26e4f71` (`data: add core policy documents`), `afdce3b` (`data: add downstream support and marketing docs`), `395b073` (`data: add traps and scope variants`), `3c8c529` (`data: add conflict labels`), `data: set aside held-out split`.
+Tests / results: verified all 24 document line numbers and JSONL label files; `python -m pytest -v` -> 1 passed.
+Problems: none.
+Next: request approval for Phase 2 (Claim extraction).
