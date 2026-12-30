@@ -8,7 +8,13 @@ import streamlit as st
 
 from ripple.audit import run_full_audit
 from ripple.patch import attach_proposed_edits
-from ripple.review import format_diff, load_findings, record_decision, save_findings
+from ripple.review import (
+    apply_approved_edits,
+    format_diff,
+    load_findings,
+    record_decision,
+    save_findings,
+)
 
 FINDINGS_PATH = Path("findings.json")
 AUDIT_PATH = Path("audit_log.jsonl")
@@ -26,6 +32,17 @@ with st.sidebar:
         findings = attach_proposed_edits(findings, docs_root=DOCS_ROOT)
         save_findings(findings, FINDINGS_PATH)
         st.success(f"Audited {len(findings)} finding(s).")
+        st.rerun()
+
+    if st.button("Apply Approved Edits"):
+        updated = apply_approved_edits(
+            reviewer=reviewer,
+            docs_root=DOCS_ROOT,
+            findings_path=FINDINGS_PATH,
+            audit_path=AUDIT_PATH,
+        )
+        applied_count = sum(1 for item in updated if item.status == "applied")
+        st.success(f"Applied {applied_count} approved edit(s).")
         st.rerun()
 
     risk_filter = st.multiselect(

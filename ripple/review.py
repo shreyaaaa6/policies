@@ -88,3 +88,55 @@ def record_decision(
         audit_path=audit_path,
     )
     return updated
+
+
+def apply_approved_edits(
+    *,
+    reviewer: str,
+    docs_root: Path = Path("data/docs"),
+    findings_path: Path = Path("findings.json"),
+    audit_path: Path = Path("audit_log.jsonl"),
+) -> list[Finding]:
+    """Apply all approved findings to their target Markdown files and log 'applied'."""
+    findings = load_findings(findings_path)
+    updated: list[Finding] = []
+    now = datetime.now(timezone.utc).isoformat()
+
+    for f in findings:
+        if f.status != "approved" or not f.proposed_edit or f.proposed_edit == f.affected_claim:
+            updated.append(f)
+            continue
+
+        target = docs_root / f.file
+        if not target.exists():
+            updated.append(f)
+            continue
+
+        lines = target.read_text(encoding="utf-8").splitlines()
+        if not (1 <= f.line <= len(lines)):
+            updated.append(f)
+            continue
+
+        if lines[f.line - 1].strip() != f.affected_claim.strip():
+            updated.append(f)
+            continue
+
+        lines[f.line - 1] = f.proposed_edit
+        target.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+        applied = f.model_copy(update={"status": "applied"})
+        updated.append(applied)
+        append_audit_record(
+            AuditRecord(
+                finding_id=f.id,
+                action="applied",
+                reviewer=reviewer,
+                time=now,
+                old_text=f.affected_claim,
+                new_text=f.proposed_edit,
+            ),
+            audit_path=audit_path,
+        )
+
+    save_findings(updated, findings_path)
+    return updated
