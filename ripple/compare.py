@@ -167,10 +167,10 @@ def detect_trap_or_scope(line_text: str, file_path: str, policy_scope: str = "al
         return "customer case study"
     if "grandfathered" in lower_line or "legacy" in lower_file:
         return "grandfathered legacy scope"
-    if policy_scope == "standard" and "enterprise" in lower_line:
+    if policy_scope == "standard" and ("enterprise" in lower_line or "enterprise" in lower_file):
         return "enterprise scope variant"
-    if "audit logs" in lower_line or "backup snapshots" in lower_line:
-        return "unrelated retention object"
+    if "audit logs" in lower_line or "backup snapshots" in lower_line or "soc 2" in lower_line:
+        return "unrelated security/audit object"
     return None
 
 
@@ -243,6 +243,31 @@ def parse_change_spec(change: str) -> ChangeSpec | None:
     )
 
 
+def _has_topic_match(change_lower: str, line_lower: str) -> bool:
+    """Ensure the candidate line is actually about the policy topic, not an unrelated number."""
+    topic_groups: list[tuple[tuple[str, ...], tuple[str, ...]]] = [
+        (("refund",), ("refund", "money-back")),
+        (("trial",), ("trial",)),
+        (("starter",), ("starter",)),
+        (("uptime",), ("uptime",)),
+        (("p1",), ("p1", "critical", "outage")),
+        (("storage",), ("storage", "attachment")),
+        (("onboarding",), ("onboarding", "1-on-1")),
+        (("api", "rate"), ("api", "rate limit", "requests")),
+        (("retention",), ("retained", "retention", "soft-delete", "keeps your data")),
+        (("session",), ("session", "timeout")),
+        (("webhook",), ("webhook",)),
+    ]
+    for change_keys, line_keys in topic_groups:
+        if any(k in change_lower for k in change_keys):
+            if not any(lk in line_lower for lk in line_keys):
+                return False
+    # For storage, also require 'seat' or 'pro' so attachment upload size limits aren't confused
+    if "storage" in change_lower and "seat" not in line_lower and "pro" not in line_lower:
+        return False
+    return True
+
+
 def find_conflicts_for_change(
     change: str,
     candidates: list[CandidateLine],
@@ -257,9 +282,12 @@ def find_conflicts_for_change(
 
     ranked = retrieve_candidates(spec.query, candidates, top_k=top_k, min_score=min_score)
     flags: list[PredictedFlag] = []
+    change_lower = change.lower()
 
     for cand, _score in ranked:
         if detect_trap_or_scope(cand.text, cand.file, policy_scope=spec.scope) is not None:
+            continue
+        if not _has_topic_match(change_lower, cand.text.lower()):
             continue
 
         normalized = normalize_paraphrases(cand.text)

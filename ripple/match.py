@@ -77,8 +77,11 @@ def collect_candidate_lines(docs_root: Path, *, exclude_policies: bool = True) -
             continue
         for idx, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
             stripped = line.strip()
-            if stripped and not stripped.startswith("#"):
-                candidates.append(CandidateLine(file=rel, line=idx, text=stripped))
+            if not stripped:
+                continue
+            if stripped.startswith("#") and not any(ch.isdigit() for ch in stripped):
+                continue
+            candidates.append(CandidateLine(file=rel, line=idx, text=stripped))
     return candidates
 
 

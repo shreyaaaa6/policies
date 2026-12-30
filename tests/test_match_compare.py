@@ -7,7 +7,9 @@ from ripple.compare import (
     detect_trap_or_scope,
     extract_quantities,
     normalize_paraphrases,
+    run_engine,
 )
+from ripple.eval import evaluate, load_labels
 from ripple.match import collect_candidate_lines, retrieve_candidates
 
 
@@ -46,5 +48,17 @@ def test_paraphrases_and_scope_traps() -> None:
     assert detect_trap_or_scope("Annual Enterprise agreements include a 30-day refund", "support/enterprise-refunds.md", "standard") is not None
     assert detect_trap_or_scope("Upgraded Pro storage from 25 GB to 50 GB", "marketing/changelog-q4.md", "standard") is not None
     assert detect_trap_or_scope("We offer a 30-day money-back guarantee", "support/refund-howto.md", "standard") is None
+
+
+def test_engine_passes_dev_precision_gate() -> None:
+    """Ripple engine achieves >= 70% precision and 0% trap rate on dev labels."""
+    root = Path(__file__).resolve().parent.parent
+    labels = load_labels(root / "data" / "labels_dev.jsonl")
+    preds = run_engine(root / "data" / "docs", [lbl.change for lbl in labels])
+    metrics = evaluate(labels, preds)
+    assert metrics.precision >= 0.70
+    assert metrics.recall >= 0.80
+    assert metrics.trap_rate == 0.0
+
 
 
