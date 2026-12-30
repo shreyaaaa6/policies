@@ -14,3 +14,4 @@ Status: Accepted, Proposed (needs Shreya's approval), Replaced.
 
 ## New decision template
 ID, date, context, options, choice, trade-off, status.
+
