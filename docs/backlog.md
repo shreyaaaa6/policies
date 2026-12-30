@@ -9,8 +9,8 @@ Status: TODO, DOING, DONE, BLOCKED, DROPPED. Priority: P0 must, P1 should, P2 st
 | R-04 | Claim schema and ingestion | 2 | P0 | DONE |
 | R-05 | Model wrapper and cache | 2 | P0 | DONE |
 | R-06 | Extraction with quote check | 2 | P0 | DONE |
-| R-07 | Evaluation script and baseline | 3 | P0 | TODO |
-| R-08 | Matching and comparison | 3 | P0 | TODO |
+| R-07 | Evaluation script and baseline | 3 | P0 | DONE |
+| R-08 | Matching and comparison | 3 | P0 | DONE |
 | R-09 | Risk rules and owners | 4 | P0 | TODO |
 | R-10 | PR comment via GitHub Actions | 4 | P0 | TODO |
 | R-11 | Health audit | 5 | P0 | TODO |

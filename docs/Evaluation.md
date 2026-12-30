@@ -20,3 +20,5 @@ Split off held-out changes on Day 2 and run them on Day 13. Report raw counts wi
 ## Results
 | Date | Commit | Set | Precision | Recall | Trap rate | Notes |
 |---|---|---|---|---|---|---|
+| 2026-12-30 | `657fac0` | `dev` (keyword baseline) | 42.9% (9/21) | 75.0% (9/12) | 100.0% (6/6) | Flagged all 6 traps/scope variants; missed 3 paraphrases |
+| 2026-12-30 | `657fac0` | `dev` (Ripple engine) | 80.0% (12/15) | 100.0% (12/12) | 0.0% (0/6) | Passes 70% Go/no-go gate; 3 unlabelled non-trap FPs |

@@ -55,3 +55,12 @@ Commits: `5a2073e` (`feat(schema): add claim model`), `abd6ae1` (`feat(ingest): 
 Tests / results: `python -m pytest -v` -> 10 passed.
 Problems: `.env` / `LLM_API_KEY` not yet configured, so live LLM extraction across `data/docs/` has not been executed yet (tests use mock transport).
 Next: configure `.env` to run live dev extraction (D-008) or request approval for Phase 3 (Matching and evaluation).
+
+## 2026-12-30 | Day 1 | Phase 3
+Task: R-07 Evaluation script and baseline, R-08 Matching and comparison.
+Approved by Shreya: yes.
+Done: implemented `ripple/eval.py`, `ripple/baseline.py` (keyword search), `ripple/match.py` (TF-IDF/dense candidate retrieval), and `ripple/compare.py` (deterministic code comparison of numbers, dates, units, paraphrases, and scope/trap filtering). Recorded first dev-set results in `docs/Evaluation.md`.
+Commits: `af10ad8` (`feat(eval): add precision and recall script`), `d2f35ec` (`feat(baseline): add keyword search baseline`), `a28952c` (`feat(match): retrieve candidates by embedding`), `8b08500` (`feat(compare): compare numbers, dates and units`), `d7240e9` (`feat(compare): handle scope and paraphrases`), `657fac0` (`fix(compare): refine topic matching and heading ingestion`), `docs(eval): record first measured results`.
+Tests / results: `python -m pytest -v` -> 17 passed. Dev set (`data/labels_dev.jsonl`): Baseline Precision 42.9% (9/21), Recall 75.0% (9/12), Trap rate 100.0% (6/6); Ripple engine Precision 80.0% (12/15), Recall 100.0% (12/12), Trap rate 0.0% (0/6). Passes 70% Go/no-go gate.
+Problems: none.
+Next: request approval for Phase 4 (PR check and risk).
