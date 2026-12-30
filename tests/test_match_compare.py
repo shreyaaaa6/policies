@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from ripple.compare import compare_quantities, extract_quantities
 from ripple.match import collect_candidate_lines, retrieve_candidates
 
 
@@ -13,3 +14,20 @@ def test_retrieve_candidates_ranks_relevant_lines_highest() -> None:
     assert len(results) > 0
     top_files = [cand.file for cand, _ in results]
     assert any("refund" in f for f in top_files)
+
+
+def test_compare_quantities_normalizes_units_and_dates() -> None:
+    """Code comparison detects equivalent units (1 hour == 60 minutes) and mismatches."""
+    q_hour = extract_quantities("within 1 hour")[0]
+    q_60_min = extract_quantities("within 60 minutes")[0]
+    q_30_min = extract_quantities("within 30 minutes")[0]
+
+    assert not compare_quantities(q_60_min, q_hour).is_conflict
+    res = compare_quantities(q_30_min, q_hour)
+    assert res.is_conflict
+    assert "duration mismatch" in res.reason
+
+    d1 = extract_quantities("Effective 2026-01-01")[0]
+    d2 = extract_quantities("Effective 2025-01-01")[0]
+    assert compare_quantities(d1, d2).is_conflict
+
