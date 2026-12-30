@@ -64,3 +64,21 @@ Commits: `af10ad8` (`feat(eval): add precision and recall script`), `d2f35ec` (`
 Tests / results: `python -m pytest -v` -> 17 passed. Dev set (`data/labels_dev.jsonl`): Baseline Precision 42.9% (9/21), Recall 75.0% (9/12), Trap rate 100.0% (6/6); Ripple engine Precision 80.0% (12/15), Recall 100.0% (12/12), Trap rate 0.0% (0/6). Passes 70% Go/no-go gate.
 Problems: none.
 Next: request approval for Phase 4 (PR check and risk).
+
+## 2026-12-30 | Day 1 | Phase 4
+Task: R-09 Risk rules and owners, R-10 PR comment via GitHub Actions.
+Approved by Shreya: yes.
+Done: added `ripple.yaml`, `ripple/risk.py`, `ripple/cli.py`, `ripple/report.py`, and `.github/workflows/ripple.yml` with sticky PR comment updates and fork-PR skip.
+Commits: `3426d8b` (`feat(config): add owners and risk rules`), `12f1f39` (`feat(risk): score findings`), `edded4d` (`feat(cli): check changed files`), `1a00f57` (`feat(report): render PR comment`), `ci: run ripple on pull requests`.
+Tests / results: `python -m pytest -v` -> 20 passed.
+Problems: live GitHub PR comment not yet triggered because repo has not been pushed yet.
+Next: proceed to Phase 5 (Audit, patches, review).
+
+## 2026-12-30 | Day 1 | Phase 5
+Task: R-11 Health audit, R-12 Patch drafts, R-13 Review and audit record.
+Approved by Shreya: yes.
+Done: implemented `ripple/audit.py`, `ripple/patch.py`, `ripple/review.py`, and the local Streamlit review UI in `app/review.py` with diff viewing, approve/reject decisions, append-only `audit_log.jsonl`, and safe edit application.
+Commits: `2507bc7` (`feat(audit): scan all claims`), `d4e240b` (`feat(patch): draft minimal edits`), `1fd4189` (`feat(review): list findings with diffs`), `61a1d5c` (`feat(review): approve or reject with audit record`), `feat(review): apply approved edits`.
+Tests / results: `python -m pytest -v` -> 24 passed; `app/review.py` compiles cleanly.
+Problems: none.
+Next: run `streamlit run app/review.py` locally to review, or request approval for Phase 6 (Hardening and held-out evaluation).
