@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from ripple.cli import check_changed_files
 from ripple.risk import load_risk_config, resolve_owner, score_risk
 
 
@@ -32,3 +33,18 @@ def test_risk_scoring_and_owners_from_yaml() -> None:
         )
         == "Medium"
     )
+
+
+def test_cli_check_changed_files_finds_conflicts() -> None:
+    """Checking a changed policy file surfaces ranked findings with owners."""
+    root = Path(__file__).resolve().parent.parent
+    cfg = load_risk_config(root / "ripple.yaml")
+    findings = check_changed_files(
+        docs_root=root / "data" / "docs",
+        changed_files=["data/docs/policies/refund-policy.md"],
+        config=cfg,
+    )
+    assert len(findings) >= 1
+    assert any(f.file == "support/refund-howto.md" for f in findings)
+    assert all(f.risk in {"High", "Medium", "Low"} for f in findings)
+
