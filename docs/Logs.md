@@ -28,3 +28,12 @@ Commits: 932aee9 (`docs: add project agent files`), 1c5ade7 (`chore: add gitigno
 Tests / results: `python -m pytest -v` -> 1 passed in 0.04s.
 Problems: none. Decisions D-003 to D-008 still need explicit approval or changes to close the Phase 0 gate.
 Next: confirm D-003 to D-008, push to origin if requested, and request approval for Phase 1.
+
+## 2026-12-30 | Day 1 | Phase 0 (Gate)
+Task: close Phase 0 gate.
+Approved by Shreya: yes (accepted D-003 to D-008 and approved push to origin).
+Done: marked D-003 to D-008 as Accepted in `docs/decision.md`; pushed `main` to `origin`.
+Commits: `docs: accept decisions D-003 to D-008`.
+Tests / results: `python -m pytest -v` -> 1 passed.
+Problems: none.
+Next: request approval for Phase 1 (Dataset and labels).
