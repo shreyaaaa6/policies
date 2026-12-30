@@ -8,9 +8,10 @@ import streamlit as st
 
 from ripple.audit import run_full_audit
 from ripple.patch import attach_proposed_edits
-from ripple.review import format_diff, load_findings, save_findings
+from ripple.review import format_diff, load_findings, record_decision, save_findings
 
 FINDINGS_PATH = Path("findings.json")
+AUDIT_PATH = Path("audit_log.jsonl")
 DOCS_ROOT = Path("data/docs")
 
 st.set_page_config(page_title="Ripple Review", layout="wide")
@@ -19,6 +20,7 @@ st.caption("Local human-in-the-loop review for downstream documentation updates.
 
 with st.sidebar:
     st.header("Audit Controls")
+    reviewer = st.text_input("Reviewer", value="shreya")
     if st.button("Run Full Audit & Draft Patches"):
         findings = run_full_audit(docs_root=DOCS_ROOT)
         findings = attach_proposed_edits(findings, docs_root=DOCS_ROOT)
@@ -56,3 +58,24 @@ for f in visible:
             st.code(diff_text, language="diff")
         else:
             st.write(f"Current line: `{f.affected_claim}`")
+
+        if f.status == "pending":
+            col1, col2 = st.columns(2)
+            if col1.button("Approve", key=f"approve-{f.id}"):
+                record_decision(
+                    finding_id=f.id,
+                    action="approved",
+                    reviewer=reviewer,
+                    findings_path=FINDINGS_PATH,
+                    audit_path=AUDIT_PATH,
+                )
+                st.rerun()
+            if col2.button("Reject", key=f"reject-{f.id}"):
+                record_decision(
+                    finding_id=f.id,
+                    action="rejected",
+                    reviewer=reviewer,
+                    findings_path=FINDINGS_PATH,
+                    audit_path=AUDIT_PATH,
+                )
+                st.rerun()
