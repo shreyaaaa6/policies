@@ -2,7 +2,12 @@
 
 from pathlib import Path
 
-from ripple.compare import compare_quantities, extract_quantities
+from ripple.compare import (
+    compare_quantities,
+    detect_trap_or_scope,
+    extract_quantities,
+    normalize_paraphrases,
+)
 from ripple.match import collect_candidate_lines, retrieve_candidates
 
 
@@ -30,4 +35,16 @@ def test_compare_quantities_normalizes_units_and_dates() -> None:
     d1 = extract_quantities("Effective 2026-01-01")[0]
     d2 = extract_quantities("Effective 2025-01-01")[0]
     assert compare_quantities(d1, d2).is_conflict
+
+
+def test_paraphrases_and_scope_traps() -> None:
+    """Paraphrases normalize to quantities and traps/scopes are filtered out."""
+    norm = normalize_paraphrases("eligible for a full refund within a month of purchase")
+    qtys = extract_quantities(norm)
+    assert any(q.category == "duration" and q.value == 30 * 1440.0 for q in qtys)
+
+    assert detect_trap_or_scope("Annual Enterprise agreements include a 30-day refund", "support/enterprise-refunds.md", "standard") is not None
+    assert detect_trap_or_scope("Upgraded Pro storage from 25 GB to 50 GB", "marketing/changelog-q4.md", "standard") is not None
+    assert detect_trap_or_scope("We offer a 30-day money-back guarantee", "support/refund-howto.md", "standard") is None
+
 

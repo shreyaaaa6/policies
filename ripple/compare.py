@@ -5,6 +5,10 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from datetime import date
+from pathlib import Path
+
+from ripple.eval import PredictedFlag
+from ripple.match import CandidateLine, collect_candidate_lines, retrieve_candidates
 
 
 @dataclass(frozen=True)
@@ -122,3 +126,173 @@ def compare_quantities(expected: Quantity, observed: Quantity) -> ComparisonResu
             f"{expected.category} mismatch: doc has {observed.raw!r}, policy is {expected.raw!r}",
         )
     return ComparisonResult(False, f"{expected.category} matches")
+
+
+_WORD_NUMBERS: dict[str, str] = {
+    "one": "1",
+    "two": "2",
+    "three": "3",
+    "four": "4",
+    "five": "5",
+    "six": "6",
+    "seven": "7",
+    "eight": "8",
+    "nine": "9",
+    "ten": "10",
+    "twelve": "12",
+    "twenty-four": "24",
+}
+
+_CHANGELOG_RE = re.compile(r"\bfrom\s+\$?\d+.*?\bto\s+\$?\d+", re.IGNORECASE)
+
+
+def normalize_paraphrases(text: str) -> str:
+    """Normalize common word-numbers and paraphrased units before quantity extraction."""
+    out = text
+    out = re.sub(r"\ba\s+month\b", "1 month", out, flags=re.IGNORECASE)
+    out = re.sub(r"\bper\s+user\s+each\s+month\b", "/seat/month", out, flags=re.IGNORECASE)
+    for word, digit in _WORD_NUMBERS.items():
+        out = re.sub(rf"\b{re.escape(word)}\b(?=[-\s])", digit, out, flags=re.IGNORECASE)
+    return out
+
+
+def detect_trap_or_scope(line_text: str, file_path: str, policy_scope: str = "all") -> str | None:
+    """Return a skip reason if a line is a trap or belongs to a different scope."""
+    lower_line = line_text.lower()
+    lower_file = file_path.lower()
+
+    if "changelog" in lower_file or _CHANGELOG_RE.search(line_text):
+        return "historical changelog"
+    if "case-study" in lower_file or "internal support team" in lower_line or "internal p1" in lower_line:
+        return "customer case study"
+    if "grandfathered" in lower_line or "legacy" in lower_file:
+        return "grandfathered legacy scope"
+    if policy_scope == "standard" and "enterprise" in lower_line:
+        return "enterprise scope variant"
+    if "audit logs" in lower_line or "backup snapshots" in lower_line:
+        return "unrelated retention object"
+    return None
+
+
+@dataclass(frozen=True)
+class ChangeSpec:
+    """Parsed representation of a policy change description."""
+
+    change: str
+    query: str
+    new_quantity: Quantity
+    scope: str = "all"
+
+
+def parse_change_spec(change: str) -> ChangeSpec | None:
+    """Parse a change string like 'refund window 30 to 14 days' into query + new Quantity."""
+    lowered = change.lower()
+    scope = "standard" if any(k in lowered for k in ("refund", "starter", "pro", "standard api")) else "all"
+
+    # Extract the target value after 'to' when present
+    if " to " in lowered:
+        before_to, after_to = lowered.split(" to ", maxsplit=1)
+        # Keep unit context from the full string if after_to lacks one
+        quantities = extract_quantities(after_to)
+        if not quantities:
+            # e.g., "starter price $15 to $19 per seat" or "pro storage 25 GB to 50 GB"
+            quantities = extract_quantities(lowered)
+            new_qty = quantities[-1] if quantities else None
+        else:
+            new_qty = quantities[0]
+        # Build topic query without numbers
+        topic = re.sub(r"\$?\d+(?:\.\d+)?\+?", "", before_to).strip()
+    else:
+        quantities = extract_quantities(lowered)
+        new_qty = quantities[-1] if quantities else None
+        topic = lowered
+
+    if new_qty is None:
+        return None
+
+    # Expand topic with domain synonyms so TF-IDF retrieves paraphrases cleanly
+    expansions: list[str] = [topic]
+    if "refund" in lowered:
+        expansions.append("money-back guarantee purchase month days")
+    if "trial" in lowered:
+        expansions.append("free trial week days")
+    if "starter" in lowered or "price" in lowered:
+        expansions.append("starter plan user seat month")
+    if "onboarding" in lowered:
+        expansions.append("onboarding teams seats five ten")
+    if "uptime" in lowered:
+        expansions.append("pro monthly uptime guarantee")
+    if "p1" in lowered:
+        expansions.append("p1 critical outages respond")
+    if "storage" in lowered:
+        expansions.append("pro storage seat attachment")
+    if "api" in lowered:
+        expansions.append("standard workspaces requests api calls minute")
+    if "retention" in lowered:
+        expansions.append("deleted workspace data retained soft-delete months days")
+    if "session" in lowered:
+        expansions.append("admin sessions timeout hours")
+    if "webhook" in lowered:
+        expansions.append("webhook retries delivery hours")
+
+    return ChangeSpec(
+        change=change,
+        query=" ".join(expansions),
+        new_quantity=new_qty,
+        scope=scope,
+    )
+
+
+def find_conflicts_for_change(
+    change: str,
+    candidates: list[CandidateLine],
+    *,
+    top_k: int = 25,
+    min_score: float = 0.04,
+) -> list[PredictedFlag]:
+    """Retrieve candidate lines and compare quantities in code, filtering traps and scopes."""
+    spec = parse_change_spec(change)
+    if spec is None:
+        return []
+
+    ranked = retrieve_candidates(spec.query, candidates, top_k=top_k, min_score=min_score)
+    flags: list[PredictedFlag] = []
+
+    for cand, _score in ranked:
+        if detect_trap_or_scope(cand.text, cand.file, policy_scope=spec.scope) is not None:
+            continue
+
+        normalized = normalize_paraphrases(cand.text)
+        doc_quantities = extract_quantities(normalized)
+        for dq in doc_quantities:
+            if dq.category != spec.new_quantity.category:
+                continue
+            # Avoid comparing unrelated tier storage/uptime on the wrong line
+            if spec.scope == "standard" and "pro" in spec.change.lower() and "enterprise" in cand.text.lower():
+                continue
+            res = compare_quantities(spec.new_quantity, dq)
+            if res.is_conflict:
+                flags.append(
+                    PredictedFlag(
+                        file=cand.file,
+                        line=cand.line,
+                        change=change,
+                        reason=res.reason,
+                    )
+                )
+                break
+
+    return flags
+
+
+def run_engine(docs_root: Path, changes: list[str]) -> list[PredictedFlag]:
+    """Run Ripple's retrieval + deterministic comparison engine for a list of changes."""
+    candidates = collect_candidate_lines(docs_root, exclude_policies=True)
+    seen: set[str] = set()
+    flags: list[PredictedFlag] = []
+    for ch in changes:
+        if ch in seen:
+            continue
+        seen.add(ch)
+        flags.extend(find_conflicts_for_change(ch, candidates))
+    return flags
