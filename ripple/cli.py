@@ -116,6 +116,12 @@ def main(argv: list[str] | None = None) -> int:
     check_p.add_argument("--out", type=Path, default=Path("findings.json"))
     check_p.add_argument("--comment-out", type=Path, default=None)
 
+    audit_p = sub.add_parser("audit", help="Scan all policy documents against downstream docs.")
+    audit_p.add_argument("--docs-root", type=Path, default=Path("data/docs"))
+    audit_p.add_argument("--config", type=Path, default=Path("ripple.yaml"))
+    audit_p.add_argument("--out", type=Path, default=Path("findings.json"))
+    audit_p.add_argument("--draft-patches", action="store_true", help="Draft minimal edits for each finding.")
+
     args = parser.parse_args(argv)
     if args.command == "check":
         cfg = load_risk_config(args.config)
@@ -130,6 +136,21 @@ def main(argv: list[str] | None = None) -> int:
 
             args.comment_out.write_text(render_pr_comment(findings), encoding="utf-8")
         print(f"Ripple check complete: {len(findings)} finding(s) written to {args.out}")
+        return 0
+
+    if args.command == "audit":
+        from ripple.audit import run_full_audit
+
+        findings = run_full_audit(docs_root=args.docs_root, config_path=args.config)
+        if args.draft_patches:
+            from ripple.patch import attach_proposed_edits
+
+            findings = attach_proposed_edits(findings, docs_root=args.docs_root)
+        args.out.write_text(
+            json.dumps([f.model_dump() for f in findings], indent=2),
+            encoding="utf-8",
+        )
+        print(f"Ripple audit complete: {len(findings)} finding(s) written to {args.out}")
         return 0
 
     return 1
