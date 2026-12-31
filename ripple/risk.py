@@ -18,12 +18,7 @@ class RiskConfig:
     document_types: dict[str, str]
     owners: dict[str, str]
     default_owner: str
-    high_paths: tuple[str, ...]
-    high_categories: tuple[str, ...]
-    high_keywords: tuple[str, ...]
-    medium_paths: tuple[str, ...]
-    medium_categories: tuple[str, ...]
-    default_risk: str
+    risk_by_doc_type: dict[str, tuple[str, str]]
 
 
 def load_risk_config(config_path: Path | str = "ripple.yaml") -> RiskConfig:
@@ -31,17 +26,22 @@ def load_risk_config(config_path: Path | str = "ripple.yaml") -> RiskConfig:
     data: dict[str, Any] = yaml.safe_load(Path(config_path).read_text(encoding="utf-8")) or {}
     owners = dict(data.get("owners", {}))
     default_owner = str(owners.pop("default", "@docs-owner"))
-    rules = data.get("risk_rules", {})
+    raw_risk = data.get("risk_by_doc_type", {})
+    risk_by_doc_type: dict[str, tuple[str, str]] = {}
+    for doc_type, entry in raw_risk.items():
+        if isinstance(entry, dict):
+            risk_by_doc_type[doc_type] = (
+                str(entry.get("risk", "Low")),
+                str(entry.get("reason", "Other reference document")),
+            )
+    if "other" not in risk_by_doc_type:
+        risk_by_doc_type["other"] = ("Low", "Other reference document")
+
     return RiskConfig(
         document_types=dict(data.get("document_types", {})),
         owners=owners,
         default_owner=default_owner,
-        high_paths=tuple(rules.get("high_paths", [])),
-        high_categories=tuple(rules.get("high_categories", [])),
-        high_keywords=tuple(rules.get("high_keywords", [])),
-        medium_paths=tuple(rules.get("medium_paths", [])),
-        medium_categories=tuple(rules.get("medium_categories", [])),
-        default_risk=str(rules.get("default_risk", "Low")),
+        risk_by_doc_type=risk_by_doc_type,
     )
 
 
@@ -61,26 +61,23 @@ def resolve_doc_type(file_path: str, config: RiskConfig) -> str:
     return "other"
 
 
+def score_risk_with_reason(
+    *,
+    file_path: str,
+    config: RiskConfig,
+) -> tuple[str, str]:
+    """Assign (risk, reason) deterministically from ripple.yaml document_types."""
+    doc_type = resolve_doc_type(file_path, config)
+    return config.risk_by_doc_type.get(doc_type, config.risk_by_doc_type["other"])
+
+
 def score_risk(
     *,
     file_path: str,
-    change: str,
-    reason: str,
+    change: str = "",
+    reason: str = "",
     config: RiskConfig,
 ) -> str:
     """Assign High, Medium, or Low risk deterministically using ripple.yaml rules."""
-    text = f"{change} {reason}".lower()
-
-    if any(file_path.startswith(p) or file_path == p for p in config.high_paths):
-        return "High"
-    if any(cat in text for cat in config.high_categories):
-        return "High"
-    if any(kw in text for kw in config.high_keywords):
-        return "High"
-
-    if any(file_path.startswith(p) or file_path == p for p in config.medium_paths):
-        return "Medium"
-    if any(cat in text for cat in config.medium_categories):
-        return "Medium"
-
-    return config.default_risk
+    risk, _ = score_risk_with_reason(file_path=file_path, config=config)
+    return risk

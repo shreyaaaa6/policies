@@ -2,47 +2,30 @@
 # Risk levels come strictly from these rules, never from model opinion.
 
 document_types:
-  policies/: policy
-  emails/: customer_email
-  marketing/: marketing
-  support/: support_doc
+  policies/: legal
+  emails/: customer_facing
+  marketing/: customer_facing
+  support/: customer_facing
+  internal/: internal_guidance
 
 owners:
   policies/: "@legal-ops"
   emails/: "@lifecycle-team"
   marketing/: "@product-marketing"
   support/: "@support-ops"
+  internal/: "@enablement"
   default: "@docs-owner"
 
-risk_rules:
-  # High risk: pricing, refunds, SLAs, security/retention, or customer-facing emails/pricing pages
-  high_paths:
-    - "emails/"
-    - "marketing/pricing-page.md"
-    - "support/refund-howto.md"
-    - "support/sla-credits.md"
-    - "support/account-deletion.md"
-  high_categories:
-    - "currency"
-    - "percent"
-  high_keywords:
-    - "refund"
-    - "sla"
-    - "uptime"
-    - "p1"
-    - "retention"
-    - "deleted"
-    - "price"
-    - "starter"
-
-  # Medium risk: API limits, webhooks, trial length, onboarding, general marketing/support
-  medium_paths:
-    - "marketing/"
-    - "support/"
-  medium_categories:
-    - "rate"
-    - "storage"
-    - "seats"
-    - "duration"
-
-  default_risk: "Low"
+risk_by_doc_type:
+  legal:
+    risk: "High"
+    reason: "Legal or policy document"
+  customer_facing:
+    risk: "High"
+    reason: "Customer-facing document"
+  internal_guidance:
+    risk: "Medium"
+    reason: "Internal guidance document"
+  other:
+    risk: "Low"
+    reason: "Other reference document"

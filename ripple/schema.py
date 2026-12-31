@@ -30,6 +30,7 @@ class Finding(BaseModel):
     line: int = Field(..., ge=1)
     reason: str = Field(..., min_length=1)
     risk: str = Field(..., pattern="^(High|Medium|Low)$")
+    risk_reason: str = Field(default="")
     owner: str = Field(..., min_length=1)
     proposed_edit: str = Field(default="")
     status: str = Field(default="pending", pattern="^(pending|approved|rejected|applied)$")
