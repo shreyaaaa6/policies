@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import os
 import sqlite3
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -73,6 +74,8 @@ class LLMClient:
         model: str | None = None,
         cache_path: Path | str = ".ripple_cache.db",
         transport: Transport | None = None,
+        rate_limit_retries: int = 2,
+        retry_delay_seconds: float = 3.0,
     ) -> None:
         self.provider = (provider or os.getenv("LLM_PROVIDER") or "gemini").strip().lower()
         self.api_key = (api_key or os.getenv("LLM_API_KEY") or "").strip()
@@ -81,6 +84,8 @@ class LLMClient:
         ).strip()
         self.cache_path = Path(cache_path)
         self._transport = transport
+        self.rate_limit_retries = rate_limit_retries
+        self.retry_delay_seconds = retry_delay_seconds
         self._init_cache()
 
     def _init_cache(self) -> None:
@@ -128,24 +133,29 @@ class LLMClient:
         return response
 
     def _dispatch_safe(self, system_prompt: str, user_prompt: str) -> str:
-        try:
-            return self._dispatch(system_prompt, user_prompt)
-        except RuntimeError:
-            raise
-        except Exception as exc:
-            msg = str(exc).lower()
-            if "429" in msg or "rate" in msg or "quota" in msg:
+        for attempt in range(self.rate_limit_retries + 1):
+            try:
+                return self._dispatch(system_prompt, user_prompt)
+            except RuntimeError:
+                raise
+            except Exception as exc:
+                msg = str(exc).lower()
+                if "429" in msg or "rate" in msg or "quota" in msg:
+                    if attempt < self.rate_limit_retries:
+                        time.sleep(self.retry_delay_seconds * (attempt + 1))
+                        continue
+                    raise RuntimeError(
+                        f"API rate limit or quota reached for {self.provider} ({self.model}). "
+                        "Wait briefly and retry."
+                    ) from exc
+                if "401" in msg or "403" in msg or "api_key" in msg or "unauthorized" in msg:
+                    raise RuntimeError(
+                        f"Authentication failed for {self.provider}. Check LLM_API_KEY in .env."
+                    ) from exc
                 raise RuntimeError(
-                    f"API rate limit or quota reached for {self.provider} ({self.model}). "
-                    "Wait briefly and retry."
+                    f"LLM call failed for {self.provider} ({self.model}): {type(exc).__name__}"
                 ) from exc
-            if "401" in msg or "403" in msg or "api_key" in msg or "unauthorized" in msg:
-                raise RuntimeError(
-                    f"Authentication failed for {self.provider}. Check LLM_API_KEY in .env."
-                ) from exc
-            raise RuntimeError(
-                f"LLM call failed for {self.provider} ({self.model}): {type(exc).__name__}"
-            ) from exc
+        raise RuntimeError("LLM call failed after retries.")
 
     def _dispatch(self, system_prompt: str, user_prompt: str) -> str:
         if self._transport is not None:

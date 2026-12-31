@@ -51,6 +51,7 @@ def test_llm_client_wraps_rate_limit_errors(tmp_path: Path) -> None:
         model="mock-v1",
         cache_path=tmp_path / "cache.db",
         transport=rate_limited,
+        rate_limit_retries=0,
     )
     with pytest.raises(RuntimeError, match="rate limit"):
         client.complete("sys", "user", use_cache=False)
