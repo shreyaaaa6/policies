@@ -15,6 +15,8 @@ from ripple.audit import run_full_audit
 from ripple.patch import attach_proposed_edits
 from ripple.review import (
     apply_approved_edits,
+    deduplicate_findings,
+    escape_markdown_dollars,
     format_diff,
     load_findings,
     record_decision,
@@ -34,7 +36,7 @@ with st.sidebar:
     reviewer = st.text_input("Reviewer", value="shreya")
     if st.button("Run Full Audit & Draft Patches"):
         findings = run_full_audit(docs_root=DOCS_ROOT)
-        findings = attach_proposed_edits(findings, docs_root=DOCS_ROOT)
+        findings = deduplicate_findings(attach_proposed_edits(findings, docs_root=DOCS_ROOT))
         save_findings(findings, FINDINGS_PATH)
         st.success(f"Audited {len(findings)} finding(s).")
         st.rerun()
@@ -61,43 +63,78 @@ with st.sidebar:
         default=["pending", "approved"],
     )
 
-findings = load_findings(FINDINGS_PATH)
+findings = deduplicate_findings(load_findings(FINDINGS_PATH))
 if not findings:
     st.info("No findings loaded. Click 'Run Full Audit & Draft Patches' in the sidebar.")
     st.stop()
 
+selected_risks = set(risk_filter)
+selected_statuses = set(status_filter)
 visible = [
-    f for f in findings if f.risk in risk_filter and f.status in status_filter
+    f for f in findings if f.risk in selected_risks and f.status in selected_statuses
 ]
-st.write(f"Showing **{len(visible)}** of **{len(findings)}** finding(s).")
 
-for f in visible:
-    with st.expander(f"[{f.risk}] {f.file}:{f.line} — {f.owner} ({f.status})", expanded=True):
-        st.write(f"**Reason:** {f.reason}")
-        st.write(f"**Policy trigger:** `{f.changed_claim}`")
-        diff_text = format_diff(f)
-        if diff_text:
-            st.code(diff_text, language="diff")
-        else:
-            st.write(f"Current line: `{f.affected_claim}`")
+human_review = [
+    f for f in visible if "needs human review" in f.reason.lower() or not f.proposed_edit
+]
+actionable = [
+    f for f in visible if f not in human_review
+]
 
-        if f.status == "pending":
-            col1, col2 = st.columns(2)
-            if col1.button("Approve", key=f"approve-{f.id}"):
-                record_decision(
-                    finding_id=f.id,
-                    action="approved",
-                    reviewer=reviewer,
-                    findings_path=FINDINGS_PATH,
-                    audit_path=AUDIT_PATH,
-                )
-                st.rerun()
-            if col2.button("Reject", key=f"reject-{f.id}"):
-                record_decision(
-                    finding_id=f.id,
-                    action="rejected",
-                    reviewer=reviewer,
-                    findings_path=FINDINGS_PATH,
-                    audit_path=AUDIT_PATH,
-                )
-                st.rerun()
+st.write(
+    f"Showing **{len(visible)}** of **{len(findings)}** finding(s) "
+    f"({len(actionable)} with proposed patches, {len(human_review)} needing human review)."
+)
+
+if actionable:
+    st.subheader("Proposed Patches")
+    for f in actionable:
+        with st.expander(f"[{f.risk}] {f.file}:{f.line} — {f.owner} ({f.status})", expanded=True):
+            st.markdown(f"**Reason:** {escape_markdown_dollars(f.reason)}")
+            st.markdown(f"**Policy trigger:** `{f.changed_claim}`")
+            st.markdown("**Old text:**")
+            st.text(f.affected_claim)
+            st.markdown("**Proposed edit:**")
+            st.text(f.proposed_edit)
+            diff_text = format_diff(f)
+            if diff_text:
+                st.code(diff_text, language="diff", wrap_lines=True)
+
+            if f.status == "pending":
+                col1, col2 = st.columns(2)
+                if col1.button("Approve", key=f"approve-{f.id}"):
+                    record_decision(
+                        finding_id=f.id,
+                        action="approved",
+                        reviewer=reviewer,
+                        findings_path=FINDINGS_PATH,
+                        audit_path=AUDIT_PATH,
+                    )
+                    st.rerun()
+                if col2.button("Reject", key=f"reject-{f.id}"):
+                    record_decision(
+                        finding_id=f.id,
+                        action="rejected",
+                        reviewer=reviewer,
+                        findings_path=FINDINGS_PATH,
+                        audit_path=AUDIT_PATH,
+                    )
+                    st.rerun()
+
+if human_review:
+    st.subheader("Needs Human Review (No Auto-Patch)")
+    for f in human_review:
+        with st.expander(f"[{f.risk}] {f.file}:{f.line} — {f.owner} ({f.status})", expanded=True):
+            st.markdown(f"**Reason:** {escape_markdown_dollars(f.reason)}")
+            st.markdown("**Source text (no patch drafted):**")
+            st.text(f.affected_claim)
+            if f.status == "pending":
+                if st.button("Mark Reviewed / Dismiss", key=f"reject-{f.id}"):
+                    record_decision(
+                        finding_id=f.id,
+                        action="rejected",
+                        reviewer=reviewer,
+                        findings_path=FINDINGS_PATH,
+                        audit_path=AUDIT_PATH,
+                    )
+                    st.rerun()

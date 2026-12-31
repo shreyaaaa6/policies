@@ -5,7 +5,13 @@ from pathlib import Path
 from ripple.audit import run_full_audit
 from ripple.cli import check_changed_files
 from ripple.patch import attach_proposed_edits, draft_minimal_edit
-from ripple.review import apply_approved_edits, record_decision, save_findings
+from ripple.review import (
+    apply_approved_edits,
+    deduplicate_findings,
+    escape_markdown_dollars,
+    record_decision,
+    save_findings,
+)
 from ripple.risk import load_risk_config
 from ripple.schema import Claim, Finding
 from ripple.store import ClaimStore
@@ -197,6 +203,24 @@ def test_claim_store_audit_and_pr_check_use_stored_claims(tmp_path: Path) -> Non
         db_path=db_path,
     )
     assert len(audit_findings) == len(pr_findings)
+
+
+def test_review_ui_helpers_escape_dollars_and_deduplicate() -> None:
+    """Dollar signs are escaped for Streamlit Markdown and duplicate (file, line) entries are dropped."""
+    assert escape_markdown_dollars("doc has '$15', policy is '$19'") == "doc has '\\$15', policy is '\\$19'"
+    f1 = Finding(
+        id="fnd-1",
+        changed_claim="c1",
+        affected_claim="a1",
+        file="a.md",
+        line=5,
+        reason="r1",
+        risk="High",
+        owner="@o",
+    )
+    f2 = f1.model_copy(update={"id": "fnd-2"})
+    assert len(deduplicate_findings([f1, f2])) == 1
+
 
 
 

@@ -10,12 +10,30 @@ from pathlib import Path
 from ripple.schema import AuditRecord, Finding
 
 
+def escape_markdown_dollars(text: str) -> str:
+    """Escape '$' so Streamlit Markdown does not treat prices like '$15' as LaTeX math."""
+    return text.replace("$", "\\$")
+
+
+def deduplicate_findings(findings: list[Finding]) -> list[Finding]:
+    """Return findings deduplicated by (file, line), preserving order."""
+    seen: set[tuple[str, int]] = set()
+    unique: list[Finding] = []
+    for f in findings:
+        loc = (f.file, f.line)
+        if loc in seen:
+            continue
+        seen.add(loc)
+        unique.append(f)
+    return unique
+
+
 def load_findings(path: Path = Path("findings.json")) -> list[Finding]:
-    """Load findings from a JSON file."""
+    """Load findings from a JSON file, deduplicating by (file, line)."""
     if not path.exists():
         return []
     raw = json.loads(path.read_text(encoding="utf-8"))
-    return [Finding(**item) for item in raw]
+    return deduplicate_findings([Finding(**item) for item in raw])
 
 
 def save_findings(findings: list[Finding], path: Path = Path("findings.json")) -> None:
