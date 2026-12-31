@@ -11,6 +11,7 @@ Status: Accepted, Proposed (needs Shreya's approval), Replaced.
 | D-006 | Code compares values; rules set risk | Explainable | Rules need upkeep | Accepted |
 | D-007 | Review runs locally; approved edits become commits | GitHub inline suggestions only work on lines in the PR diff, not untouched files | No hosted review page | Accepted |
 | D-008 | Choose model provider after a small test on dev documents | Compare accuracy and limits | Costs part of Day 3 | Accepted |
+| D-009 | Use Groq `openai/gpt-oss-20b` for claim extraction | Available on configured Groq key and passed 3-doc quote check | Smaller model; can switch via `LLM_MODEL` in `.env` | Accepted |
 
 ## New decision template
 ID, date, context, options, choice, trade-off, status.
