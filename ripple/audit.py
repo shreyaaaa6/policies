@@ -1,4 +1,4 @@
-"""Full-corpus audit scanning all policy documents against downstream docs."""
+"""Full-corpus audit scanning all stored policy claims against downstream claims."""
 
 from __future__ import annotations
 
@@ -14,9 +14,9 @@ def run_full_audit(
     docs_root: Path = Path("data/docs"),
     config_path: Path = Path("ripple.yaml"),
     config: RiskConfig | None = None,
-    db_path: Path | None = Path("ripple.db"),
+    db_path: Path = Path("ripple.db"),
 ) -> list[Finding]:
-    """Scan all policy files under docs_root/policies against all downstream docs."""
+    """Scan all policy files under docs_root/policies against indexed downstream claims."""
     cfg = config or load_risk_config(config_path)
     policy_files = [
         p.resolve().relative_to(docs_root.resolve()).as_posix()
