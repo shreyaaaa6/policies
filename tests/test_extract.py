@@ -127,3 +127,42 @@ def test_extract_strips_exact_line_number_prefix_only(tmp_path: Path) -> None:
     assert result.rejected_count == 1
     assert len(result.rejected_details) == 1
 
+
+def test_extract_retries_once_on_malformed_json(tmp_path: Path) -> None:
+    """Malformed JSON triggers one retry and recovers valid claims."""
+    md = "# Trial\n\nEvery new workspace starts with a 14-day free trial.\n"
+    chunk = split_markdown(md, file="policies/pricing-policy.md")[0]
+    calls = 0
+
+    def flaky_transport(_s: str, _u: str) -> str:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return "not valid json"
+        return json.dumps(
+            [
+                {
+                    "subject": "free_trial",
+                    "attribute": "duration",
+                    "value": "14",
+                    "unit": "days",
+                    "scope": "all",
+                    "conditions": "",
+                    "line": 3,
+                    "quote": "Every new workspace starts with a 14-day free trial.",
+                }
+            ]
+        )
+
+    llm = LLMClient(
+        provider="mock",
+        model="mock-v1",
+        cache_path=tmp_path / "cache.db",
+        transport=flaky_transport,
+    )
+    result = extract_claims_from_chunk(chunk, llm)
+    assert calls == 2
+    assert len(result.claims) == 1
+    assert result.rejected_count == 0
+
+

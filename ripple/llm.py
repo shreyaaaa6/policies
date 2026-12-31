@@ -122,10 +122,30 @@ class LLMClient:
             if cached is not None:
                 return cached
 
-        response = self._dispatch(system_prompt, user_prompt)
+        response = self._dispatch_safe(system_prompt, user_prompt)
         if use_cache:
             self._set_cached(key, response)
         return response
+
+    def _dispatch_safe(self, system_prompt: str, user_prompt: str) -> str:
+        try:
+            return self._dispatch(system_prompt, user_prompt)
+        except RuntimeError:
+            raise
+        except Exception as exc:
+            msg = str(exc).lower()
+            if "429" in msg or "rate" in msg or "quota" in msg:
+                raise RuntimeError(
+                    f"API rate limit or quota reached for {self.provider} ({self.model}). "
+                    "Wait briefly and retry."
+                ) from exc
+            if "401" in msg or "403" in msg or "api_key" in msg or "unauthorized" in msg:
+                raise RuntimeError(
+                    f"Authentication failed for {self.provider}. Check LLM_API_KEY in .env."
+                ) from exc
+            raise RuntimeError(
+                f"LLM call failed for {self.provider} ({self.model}): {type(exc).__name__}"
+            ) from exc
 
     def _dispatch(self, system_prompt: str, user_prompt: str) -> str:
         if self._transport is not None:

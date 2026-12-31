@@ -58,7 +58,7 @@ Return ONLY a JSON array of objects, each with keys:
 - "attribute": MUST be one of {list(ALLOWED_ATTRIBUTES)}
 - "value": normalized value string (e.g. "14", "99.9%", "$19")
 - "unit": unit string or "" (e.g. "days", "minutes", "GB", "req/min")
-- "scope": plan tier ("Standard", "Starter", "Pro", "Enterprise") or incident priority ("P1", "P2"), or "all"
+- "scope": plan tier ("Standard", "Starter", "Pro", "Enterprise") or incident priority ("P1", "P2"), or "all" (for workspace-wide rules like free_trial, use "all" unless restricted to one tier)
 - "conditions": qualifier/precondition or ""
 - "line": integer 1-based line number from the prefix
 - "quote": EXACT verbatim substring copied from that line in the document (do NOT include the "N: " line-number prefix)
@@ -120,7 +120,7 @@ def _make_claim_id(file: str, line: int, subject: str, attribute: str, quote: st
 
 
 def extract_claims_from_chunk(chunk: DocumentChunk, llm: LLMClient) -> ExtractionResult:
-    """Extract and quote-verify claims from a single DocumentChunk."""
+    """Extract and quote-verify claims from a single DocumentChunk, retrying once on bad JSON."""
     user_prompt = (
         f"File: {chunk.file}\n"
         f"<document>\n{chunk.numbered_text()}\n</document>"
@@ -129,7 +129,19 @@ def extract_claims_from_chunk(chunk: DocumentChunk, llm: LLMClient) -> Extractio
     try:
         items = _parse_json_array(raw)
     except json.JSONDecodeError:
-        return ExtractionResult(claims=[], rejected_count=1)
+        retry_prompt = (
+            f"{user_prompt}\n\n"
+            "Your previous response was not valid JSON. Return ONLY a valid JSON array."
+        )
+        raw_retry = llm.complete(SYSTEM_PROMPT, retry_prompt, use_cache=False)
+        try:
+            items = _parse_json_array(raw_retry)
+        except json.JSONDecodeError as exc:
+            return ExtractionResult(
+                claims=[],
+                rejected_count=1,
+                rejected_details=[{"quote": "", "reason": f"invalid JSON after retry: {exc}"}],
+            )
 
     claims: list[Claim] = []
     rejected = 0

@@ -38,3 +38,20 @@ def test_llm_client_requires_api_key_without_transport(
     client = LLMClient(provider="gemini", api_key="", cache_path=tmp_path / "cache.db")
     with pytest.raises(RuntimeError, match="LLM_API_KEY"):
         client.complete("sys", "user", use_cache=False)
+
+
+def test_llm_client_wraps_rate_limit_errors(tmp_path: Path) -> None:
+    """Rate limit errors raise a clear RuntimeError without leaking keys."""
+
+    def rate_limited(_s: str, _u: str) -> str:
+        raise ValueError("Error 429: rate limit exceeded")
+
+    client = LLMClient(
+        provider="mock",
+        model="mock-v1",
+        cache_path=tmp_path / "cache.db",
+        transport=rate_limited,
+    )
+    with pytest.raises(RuntimeError, match="rate limit"):
+        client.complete("sys", "user", use_cache=False)
+
