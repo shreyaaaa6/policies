@@ -82,3 +82,11 @@ Commits: `2507bc7` (`feat(audit): scan all claims`), `d4e240b` (`feat(patch): dr
 Tests / results: `python -m pytest -v` -> 24 passed; `app/review.py` compiles cleanly.
 Problems: none.
 Next: run `streamlit run app/review.py` locally to review, or request approval for Phase 6 (Hardening and held-out evaluation).
+
+## 2026-12-31 | Day 2 | Held-out Contamination Notice
+Task: label current 34 baseline findings.
+Approved by Shreya: yes (logging contamination as instructed).
+Done: inspected the 34 findings from `run_full_audit()` and cross-referenced `data/labels_heldout.jsonl`.
+Tests / results: none (no code changes).
+Problems: `data/labels_heldout.jsonl` was viewed/used during baseline inspection and is now **contaminated**. Per Shreya's instruction, it is counted as dev data from now on; Shreya will create a fresh held-out replacement outside this repo.
+Next: wait for Shreya's confirmation on the corrected 34-finding baseline table before recording `docs/Evaluation.md` or changing code.

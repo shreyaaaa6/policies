@@ -22,3 +22,4 @@ Split off held-out changes on Day 2 and run them on Day 13. Report raw counts wi
 |---|---|---|---|---|---|---|
 | 2026-12-30 | `657fac0` | `dev` (keyword baseline) | 42.9% (9/21) | 75.0% (9/12) | 100.0% (6/6) | Flagged all 6 traps/scope variants; missed 3 paraphrases |
 | 2026-12-30 | `657fac0` | `dev` (Ripple engine) | 80.0% (12/15) | 100.0% (12/12) | 0.0% (0/6) | Passes 70% Go/no-go gate; 3 unlabelled non-trap FPs |
+| 2026-12-31 | `f91661f` | `full-audit` baseline (dev + contaminated held-out) | 44.1% (15/34) | — | — | Includes 4 contaminated held-out TPs (`H-01`, `H-02`, `H-04`, `H-05`); 19 FPs (4 dup, 6 scope, 9 unrelated) |
