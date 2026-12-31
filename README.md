@@ -38,13 +38,16 @@ python -m pytest -v
    python -m ripple.cli audit --draft-patches --out findings.json
    ```
 
-## Open the local review UI
+## Open the local policy impact checker UI
 
 ```powershell
 streamlit run app/review.py
 ```
 
-The Streamlit dashboard lets you filter findings by risk/status, inspect wrapped diffs, review `"Needs Human Review"` items separately (with no auto-patch), approve/reject with an append-only `audit_log.jsonl` record, and apply approved edits.
+In the UI:
+1. Pick a policy file from `data/docs/policies/`.
+2. Edit its text and click **Check impact** (requires `ripple.db` to be indexed via `python -m ripple.cli index`).
+3. Inspect affected documents (with `file`, `line`, `current text`, `suggested text`, and `ripple.yaml` risk + reason) and **Check manually** items (no auto-patch), filter current results by `High`/`Medium`/`Low`, and click **Restore sample documents** to restore any UI-edited policy files from their first backup.
 
 ## Measured Results (Dev Data)
 

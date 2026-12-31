@@ -108,3 +108,11 @@ Commits: `b52d5cb`, `fdf0614`, `3b14121`, `21b6f76`, `25af32d`, `docs: update re
 Tests / results: `python -m pytest -v` -> 33 passed. ClaimStore audit on dev+contaminated set: Precision `17/17` (100.0%), Recall `17/18` (94.4%), Trap rate `0/9` (0.0%).
 Problems: `R-16` (unseen held-out evaluation) remains `BLOCKED` until Shreya provides the fresh external held-out set; live GitHub Actions PR comment not yet triggered until pushed to GitHub.
 Next: verify fresh local clone using `README.md` steps.
+
+## 2026-12-31 | Day 2 | UI Redesign & ClaimStore Unification
+Task: redesign Streamlit UI for interactive policy editing + impact check, remove old keyword matching, add doc-type risk reasons in `ripple.yaml`, add first-backup restore, and index docs in GitHub Actions workflow.
+Approved by Shreya: yes.
+Done: updated `docs/decision.md` (`D-010`), `.gitignore` (`.ripple_backups/`), `ripple.yaml`, `ripple/risk.py`, `ripple/compare.py`, `ripple/cli.py`, `ripple/audit.py`, `ripple/review.py`, `app/review.py`, `.github/workflows/ripple.yml`, `README.md`, `docs/demo.md`, and tests (`test_match_compare.py`, `test_risk_report.py`, `test_audit_patch_review.py`).
+Tests / results: `python -m pytest -v` -> 34 passed; `app/review.py` compiles cleanly.
+Problems: none. Left uncommitted locally per Shreya's instruction (no `git init`, no `git commit`, no `git push`).
+Next: Shreya can open the UI with `streamlit run app/review.py` and test GitHub Actions on a PR after pushing.
