@@ -90,3 +90,12 @@ Done: inspected the 34 findings from `run_full_audit()` and cross-referenced `da
 Tests / results: none (no code changes).
 Problems: `data/labels_heldout.jsonl` was viewed/used during baseline inspection and is now **contaminated**. Per Shreya's instruction, it is counted as dev data from now on; Shreya will create a fresh held-out replacement outside this repo.
 Next: wait for Shreya's confirmation on the corrected 34-finding baseline table before recording `docs/Evaluation.md` or changing code.
+
+## 2026-12-31 | Day 2 | 24-Doc Extraction & Dev Audit
+Task: fix scope `"all"` compatibility, run 24-doc extraction (`openai/gpt-oss-20b`), and evaluate audit on dev data.
+Approved by Shreya: yes.
+Done: fixed `_scopes_compatible` (`1497053`), extracted 67 verified claims across 24 docs into `ripple.db` (2 chunk JSON parse rejections), ran full audit on dev + contaminated held-out labels, and recorded results in `docs/Evaluation.md`.
+Commits: `c1b65b1` (`docs(eval): record 34-finding full-audit baseline`), `b017442` (`feat(extract): constrain subjects, attributes, scope, and strip N: prefix`), `d1c5d92` (`fix(llm): set groq default model to openai/gpt-oss-20b`), `301af5a` (`docs(decision): record Groq openai/gpt-oss-20b model choice`), `1497053` (`fix(compare): allow scope all to match any specific plan`), `docs(eval): record 24-doc extraction and dev audit results`.
+Tests / results: `python -m pytest -v` -> 27 passed. Audit on combined dev+contaminated set: Precision `14/14` (100.0%), Recall `14/18` (77.8%), Trap rate `0/9` (0.0%).
+Problems: 4 misses (`C-05`, `C-09`, `H-03`, `H-04`) due to section-heading subject/scope inference and `enterprise-onepager.md:6` already matching `12-hour`. Note: commit `1497053` was made without a separate prior plan check for that exact edit; logged here for traceability.
+Next: wait for Shreya's instructions (stopped before any further code changes or patches).
