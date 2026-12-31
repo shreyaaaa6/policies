@@ -1,5 +1,6 @@
 """Tests for ripple.audit, ripple.patch, and ripple.review."""
 
+import shutil
 from pathlib import Path
 
 from ripple.audit import run_full_audit
@@ -220,6 +221,51 @@ def test_review_ui_helpers_escape_dollars_and_deduplicate() -> None:
     )
     f2 = f1.model_copy(update={"id": "fnd-2"})
     assert len(deduplicate_findings([f1, f2])) == 1
+
+
+def test_full_end_to_end_flow_on_temp_copy(tmp_path: Path) -> None:
+    """Full flow on a temporary copy: audit -> approve -> apply -> audit record."""
+    root = Path(__file__).resolve().parent.parent
+    temp_docs = tmp_path / "docs"
+    shutil.copytree(root / "data" / "docs", temp_docs)
+
+    findings_path = tmp_path / "findings.json"
+    audit_path = tmp_path / "audit_log.jsonl"
+
+    findings = run_full_audit(
+        docs_root=temp_docs,
+        config_path=root / "ripple.yaml",
+        db_path=None,
+    )
+    findings = attach_proposed_edits(findings, docs_root=temp_docs)
+    save_findings(findings, findings_path)
+
+    target_finding = next(
+        f for f in findings if f.file == "support/refund-howto.md" and f.line == 5
+    )
+    record_decision(
+        finding_id=target_finding.id,
+        action="approved",
+        reviewer="shreya",
+        findings_path=findings_path,
+        audit_path=audit_path,
+    )
+    updated = apply_approved_edits(
+        reviewer="shreya",
+        docs_root=temp_docs,
+        findings_path=findings_path,
+        audit_path=audit_path,
+    )
+
+    applied_item = next(f for f in updated if f.id == target_finding.id)
+    assert applied_item.status == "applied"
+    assert "14-day" in (temp_docs / "support" / "refund-howto.md").read_text(encoding="utf-8")
+
+    log_lines = audit_path.read_text(encoding="utf-8").splitlines()
+    assert len(log_lines) == 2
+    assert '"action":"approved"' in log_lines[0]
+    assert '"action":"applied"' in log_lines[1]
+
 
 
 

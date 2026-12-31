@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from ripple.cli import check_changed_files
+from ripple.cli import check_changed_files, main as cli_main
 from ripple.report import STICKY_MARKER, render_pr_comment
 from ripple.risk import load_risk_config, resolve_owner, score_risk
 from ripple.schema import Finding
@@ -71,5 +71,37 @@ def test_render_pr_comment_includes_sticky_marker() -> None:
     assert STICKY_MARKER in rendered
     assert "`support/refund-howto.md`" in rendered
     assert "@support-ops" in rendered
+
+
+def test_cli_check_renders_pr_comment_file_locally(tmp_path: Path) -> None:
+    """CLI check writes both findings.json and sticky PR comment Markdown locally."""
+    root = Path(__file__).resolve().parent.parent
+    out_json = tmp_path / "findings.json"
+    out_md = tmp_path / "pr_comment.md"
+
+    rc = cli_main(
+        [
+            "check",
+            "--docs-root",
+            str(root / "data" / "docs"),
+            "--config",
+            str(root / "ripple.yaml"),
+            "--db",
+            str(tmp_path / "missing.db"),
+            "--files",
+            "data/docs/policies/refund-policy.md",
+            "--out",
+            str(out_json),
+            "--comment-out",
+            str(out_md),
+        ]
+    )
+    assert rc == 0
+    assert out_json.exists()
+    comment = out_md.read_text(encoding="utf-8")
+    assert STICKY_MARKER in comment
+    assert "Ripple Policy Check" in comment
+    assert "support/refund-howto.md" in comment
+
 
 
