@@ -3,9 +3,12 @@
 from pathlib import Path
 
 from ripple.audit import run_full_audit
+from ripple.cli import check_changed_files
 from ripple.patch import attach_proposed_edits, draft_minimal_edit
 from ripple.review import apply_approved_edits, record_decision, save_findings
-from ripple.schema import Finding
+from ripple.risk import load_risk_config
+from ripple.schema import Claim, Finding
+from ripple.store import ClaimStore
 
 
 def test_full_audit_scans_all_policies() -> None:
@@ -14,6 +17,7 @@ def test_full_audit_scans_all_policies() -> None:
     findings = run_full_audit(
         docs_root=root / "data" / "docs",
         config_path=root / "ripple.yaml",
+        db_path=None,
     )
     assert len(findings) >= 6
     assert findings[0].risk == "High"
@@ -101,6 +105,7 @@ def test_audit_subject_attribute_scope_and_single_patch_rules() -> None:
     findings = run_full_audit(
         docs_root=root / "data" / "docs",
         config_path=root / "ripple.yaml",
+        db_path=None,
     )
     findings = attach_proposed_edits(findings, docs_root=root / "data" / "docs")
 
@@ -129,6 +134,70 @@ def test_audit_subject_attribute_scope_and_single_patch_rules() -> None:
     for f in findings:
         by_loc.setdefault((f.file, f.line), set()).add(f.proposed_edit)
     assert all(len(edits) == 1 for edits in by_loc.values())
+
+
+def test_claim_store_audit_and_pr_check_use_stored_claims(tmp_path: Path) -> None:
+    """Both audit and PR check use stored ClaimStore (subject, attribute, scope) and route 'other' to human review."""
+    db_path = tmp_path / "ripple.db"
+    store = ClaimStore(db_path)
+    store.save_claims(
+        [
+            Claim(
+                id="p1",
+                subject="free_trial",
+                attribute="duration",
+                value="14",
+                unit="days",
+                scope="all",
+                file="policies/pricing-policy.md",
+                line=12,
+                quote="14-day free trial",
+            ),
+            Claim(
+                id="d1",
+                subject="free_trial",
+                attribute="duration",
+                value="21",
+                unit="days",
+                scope="Starter",
+                file="marketing/pricing-page.md",
+                line=7,
+                quote="Start with a 21-day trial",
+            ),
+            Claim(
+                id="d2",
+                subject="other",
+                attribute="requirement",
+                value="EU",
+                scope="Enterprise",
+                file="support/eu-data-residency.md",
+                line=6,
+                quote="Customer ticket data remains pinned to EU servers at all times.",
+            ),
+        ]
+    )
+
+    root = Path(__file__).resolve().parent.parent
+    cfg = load_risk_config(root / "ripple.yaml")
+
+    pr_findings = check_changed_files(
+        docs_root=root / "data" / "docs",
+        changed_files=["data/docs/policies/pricing-policy.md"],
+        config=cfg,
+        db_path=db_path,
+    )
+    assert any(f.file == "marketing/pricing-page.md" and f.line == 7 for f in pr_findings)
+    human_review = [f for f in pr_findings if "needs human review" in f.reason]
+    assert len(human_review) == 1
+    assert human_review[0].proposed_edit == ""
+
+    audit_findings = run_full_audit(
+        docs_root=root / "data" / "docs",
+        config_path=root / "ripple.yaml",
+        db_path=db_path,
+    )
+    assert len(audit_findings) == len(pr_findings)
+
 
 
 

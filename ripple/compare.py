@@ -9,6 +9,7 @@ from pathlib import Path
 
 from ripple.eval import PredictedFlag
 from ripple.match import CandidateLine, collect_candidate_lines, retrieve_candidates
+from ripple.schema import Claim
 
 
 @dataclass(frozen=True)
@@ -401,3 +402,73 @@ def run_engine(docs_root: Path, changes: list[str]) -> list[PredictedFlag]:
         seen.add(ch)
         flags.extend(find_conflicts_for_change(ch, candidates))
     return flags
+
+
+def normalize_claim_scope(scope: str) -> str:
+    """Normalize an extracted Claim.scope string to canonical tier/priority/all."""
+    s = scope.strip().lower()
+    if not s or s in {"all", "everyone", "all plans", "new workspaces", "all workspaces"}:
+        return "all"
+    for token in ("p1", "p2", "enterprise", "pro", "starter", "standard"):
+        if token in s:
+            return token
+    return s
+
+
+def _claim_to_quantity(claim: Claim) -> Quantity | None:
+    """Parse a Claim's value + unit into a normalized Quantity."""
+    text = normalize_paraphrases(f"{claim.value} {claim.unit}".strip())
+    qtys = extract_quantities(text)
+    if qtys:
+        return qtys[0]
+    # Handle bare numbers with unit hints in quote/attribute
+    if claim.value.replace(".", "", 1).isdigit():
+        if claim.attribute == "seat_threshold":
+            return Quantity(float(claim.value), "seats", "seats", claim.value)
+        if claim.attribute == "percentage":
+            return Quantity(float(claim.value), "%", "percent", f"{claim.value}%")
+    return None
+
+
+def compare_stored_claims(
+    policy_claims: list[Claim],
+    downstream_claims: list[Claim],
+) -> list[tuple[Claim, Claim, str]]:
+    """Compare stored policy Claims against downstream Claims using (subject, attribute, scope).
+
+    Returns list of (policy_claim, downstream_claim, reason).
+    Claims with subject == 'other' are never auto-compared and are emitted for human review.
+    """
+    results: list[tuple[Claim, Claim, str]] = []
+
+    for dc in downstream_claims:
+        if detect_trap_or_scope(dc.quote, dc.file, policy_scope="all") is not None:
+            continue
+        if dc.subject == "other":
+            results.append((dc, dc, "needs human review: uncategorized claim (subject='other')"))
+            continue
+
+        dc_scope = normalize_claim_scope(dc.scope)
+        dc_qty = _claim_to_quantity(dc)
+        if dc_qty is None:
+            continue
+
+        for pc in policy_claims:
+            if pc.subject == "other":
+                continue
+            if pc.subject != dc.subject or pc.attribute != dc.attribute:
+                continue
+
+            pc_scope = normalize_claim_scope(pc.scope)
+            if not _scopes_compatible(pc_scope, dc_scope):
+                continue
+
+            pc_qty = _claim_to_quantity(pc)
+            if pc_qty is None or pc_qty.category != dc_qty.category:
+                continue
+
+            cmp_res = compare_quantities(pc_qty, dc_qty)
+            if cmp_res.is_conflict:
+                results.append((pc, dc, cmp_res.reason))
+
+    return results

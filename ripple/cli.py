@@ -9,6 +9,7 @@ import subprocess
 from pathlib import Path
 
 from ripple.compare import (
+    compare_stored_claims,
     extract_quantities,
     find_conflicts_for_change,
     normalize_paraphrases,
@@ -16,6 +17,7 @@ from ripple.compare import (
 from ripple.match import collect_candidate_lines
 from ripple.risk import RISK_ORDER, RiskConfig, load_risk_config, resolve_owner, score_risk
 from ripple.schema import Finding
+from ripple.store import ClaimStore
 
 
 def _changed_files_from_git(base_ref: str) -> list[str]:
@@ -56,13 +58,82 @@ def _build_policy_queries(policy_path: Path, rel_path: str) -> list[str]:
     return queries
 
 
+def check_changed_files_from_store(
+    *,
+    changed_files: list[str],
+    config: RiskConfig,
+    store: ClaimStore,
+) -> list[Finding]:
+    """Check changed policy files against downstream Claims stored in ClaimStore."""
+    changed_rels: set[str] = set()
+    for raw_path in changed_files:
+        norm = raw_path.replace("\\", "/")
+        rel = norm[len("data/docs/") :] if norm.startswith("data/docs/") else norm
+        if rel.startswith("policies/"):
+            changed_rels.add(rel)
+
+    if not changed_rels:
+        return []
+
+    all_claims = store.list_claims()
+    policy_claims = [c for c in all_claims if c.file in changed_rels]
+    downstream_claims = [c for c in all_claims if not c.file.startswith("policies/")]
+
+    by_loc: dict[tuple[str, int], Finding] = {}
+    for pc, dc, reason in compare_stored_claims(policy_claims, downstream_claims):
+        loc = (dc.file, dc.line)
+        is_human_review = reason.startswith("needs human review")
+        if loc in by_loc:
+            existing = by_loc[loc]
+            if existing.reason != reason and "needs human review" not in existing.reason:
+                by_loc[loc] = existing.model_copy(
+                    update={
+                        "reason": f"needs human review: ambiguous match ({existing.reason} | {reason})",
+                        "proposed_edit": "",
+                    }
+                )
+            continue
+
+        risk = "Low" if is_human_review else score_risk(
+            file_path=dc.file,
+            change=f"{pc.subject} {pc.value} {pc.unit}",
+            reason=reason,
+            config=config,
+        )
+        owner = resolve_owner(dc.file, config)
+        fid = hashlib.sha256(f"{dc.file}:{dc.line}:{reason}".encode("utf-8")).hexdigest()[:10]
+        by_loc[loc] = Finding(
+            id=f"fnd-{fid}",
+            changed_claim=f"{pc.file}:{pc.line} ({pc.subject}: {pc.value} {pc.unit})".strip(),
+            affected_claim=dc.quote,
+            file=dc.file,
+            line=dc.line,
+            reason=reason,
+            risk=risk,
+            owner=owner,
+        )
+
+    findings = list(by_loc.values())
+    findings.sort(key=lambda f: (RISK_ORDER.get(f.risk, 9), f.file, f.line))
+    return findings
+
+
 def check_changed_files(
     *,
     docs_root: Path,
     changed_files: list[str],
     config: RiskConfig,
+    db_path: Path | None = Path("ripple.db"),
 ) -> list[Finding]:
-    """Check changed policy files against all downstream docs and return ranked Findings."""
+    """Check changed policy files against downstream docs, preferring ClaimStore when populated."""
+    if db_path is not None and db_path.exists():
+        store = ClaimStore(db_path)
+        if store.count() > 0:
+            return check_changed_files_from_store(
+                changed_files=changed_files,
+                config=config,
+                store=store,
+            )
     candidates = collect_candidate_lines(docs_root, exclude_policies=True)
     line_lookup = {(c.file, c.line): c.text for c in candidates}
     by_loc: dict[tuple[str, int], Finding] = {}
@@ -128,6 +199,7 @@ def main(argv: list[str] | None = None) -> int:
     check_p = sub.add_parser("check", help="Check changed files against downstream docs.")
     check_p.add_argument("--docs-root", type=Path, default=Path("data/docs"))
     check_p.add_argument("--config", type=Path, default=Path("ripple.yaml"))
+    check_p.add_argument("--db", type=Path, default=Path("ripple.db"))
     check_p.add_argument("--files", nargs="*", default=None, help="Explicit changed file paths.")
     check_p.add_argument("--base", default="origin/main", help="Git base ref for diff.")
     check_p.add_argument("--out", type=Path, default=Path("findings.json"))
@@ -136,14 +208,37 @@ def main(argv: list[str] | None = None) -> int:
     audit_p = sub.add_parser("audit", help="Scan all policy documents against downstream docs.")
     audit_p.add_argument("--docs-root", type=Path, default=Path("data/docs"))
     audit_p.add_argument("--config", type=Path, default=Path("ripple.yaml"))
+    audit_p.add_argument("--db", type=Path, default=Path("ripple.db"))
     audit_p.add_argument("--out", type=Path, default=Path("findings.json"))
     audit_p.add_argument("--draft-patches", action="store_true", help="Draft minimal edits for each finding.")
 
+    index_p = sub.add_parser("index", help="Extract and store verified claims into SQLite.")
+    index_p.add_argument("--docs-root", type=Path, default=Path("data/docs"))
+    index_p.add_argument("--db", type=Path, default=Path("ripple.db"))
+
     args = parser.parse_args(argv)
+    if args.command == "index":
+        from ripple.extract import extract_claims
+        from ripple.ingest import ingest_directory
+        from ripple.llm import LLMClient
+
+        chunks = ingest_directory(args.docs_root)
+        res = extract_claims(chunks, LLMClient())
+        store = ClaimStore(args.db)
+        store.clear()
+        saved = store.save_claims(res.claims)
+        print(f"Indexed {saved} claim(s) from {len(chunks)} chunk(s) (rejected: {res.rejected_count}).")
+        return 0
+
     if args.command == "check":
         cfg = load_risk_config(args.config)
         files = args.files if args.files is not None else _changed_files_from_git(args.base)
-        findings = check_changed_files(docs_root=args.docs_root, changed_files=files, config=cfg)
+        findings = check_changed_files(
+            docs_root=args.docs_root,
+            changed_files=files,
+            config=cfg,
+            db_path=args.db,
+        )
         args.out.write_text(
             json.dumps([f.model_dump() for f in findings], indent=2),
             encoding="utf-8",
@@ -158,7 +253,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "audit":
         from ripple.audit import run_full_audit
 
-        findings = run_full_audit(docs_root=args.docs_root, config_path=args.config)
+        findings = run_full_audit(
+            docs_root=args.docs_root,
+            config_path=args.config,
+            db_path=args.db,
+        )
         if args.draft_patches:
             from ripple.patch import attach_proposed_edits
 

@@ -14,6 +14,7 @@ def run_full_audit(
     docs_root: Path = Path("data/docs"),
     config_path: Path = Path("ripple.yaml"),
     config: RiskConfig | None = None,
+    db_path: Path | None = Path("ripple.db"),
 ) -> list[Finding]:
     """Scan all policy files under docs_root/policies against all downstream docs."""
     cfg = config or load_risk_config(config_path)
@@ -21,4 +22,9 @@ def run_full_audit(
         p.resolve().relative_to(docs_root.resolve()).as_posix()
         for p in sorted((docs_root / "policies").glob("*.md"))
     ]
-    return check_changed_files(docs_root=docs_root, changed_files=policy_files, config=cfg)
+    return check_changed_files(
+        docs_root=docs_root,
+        changed_files=policy_files,
+        config=cfg,
+        db_path=db_path,
+    )
