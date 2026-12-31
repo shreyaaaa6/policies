@@ -76,6 +76,9 @@ def attach_proposed_edits(
             lines = target.read_text(encoding="utf-8").splitlines()
             if 1 <= f.line <= len(lines):
                 old_line = lines[f.line - 1]
+        if "ambiguous" in f.reason.lower():
+            updated.append(f.model_copy(update={"affected_claim": old_line, "proposed_edit": ""}))
+            continue
         edit = draft_minimal_edit(
             old_line=old_line,
             reason=f.reason,

@@ -66,22 +66,26 @@ class CandidateLine:
     file: str
     line: int
     text: str
+    section: str = ""
 
 
 def collect_candidate_lines(docs_root: Path, *, exclude_policies: bool = True) -> list[CandidateLine]:
-    """Read all non-empty Markdown lines under docs_root."""
+    """Read all non-empty Markdown lines under docs_root with their nearest heading."""
     candidates: list[CandidateLine] = []
     for path in sorted(docs_root.rglob("*.md")):
         rel = path.resolve().relative_to(docs_root.resolve()).as_posix()
         if exclude_policies and rel.startswith("policies/"):
             continue
+        current_section = ""
         for idx, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
             stripped = line.strip()
             if not stripped:
                 continue
-            if stripped.startswith("#") and not any(ch.isdigit() for ch in stripped):
-                continue
-            candidates.append(CandidateLine(file=rel, line=idx, text=stripped))
+            if stripped.startswith("#"):
+                current_section = stripped
+                if not any(ch.isdigit() for ch in stripped):
+                    continue
+            candidates.append(CandidateLine(file=rel, line=idx, text=stripped, section=current_section))
     return candidates
 
 

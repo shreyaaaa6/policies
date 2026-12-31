@@ -31,17 +31,28 @@ def _changed_files_from_git(base_ref: str) -> list[str]:
 
 
 def _build_policy_queries(policy_path: Path, rel_path: str) -> list[str]:
-    """Derive change-style queries from non-heading policy lines that contain quantities."""
+    """Derive change-style queries for each quantity category on every policy line."""
     queries: list[str] = []
+    section = ""
     for line in policy_path.read_text(encoding="utf-8").splitlines():
         stripped = line.strip()
-        if not stripped or stripped.startswith("#") or stripped.lower().startswith("effective date"):
+        if not stripped:
+            continue
+        if stripped.startswith("#"):
+            section = stripped.lstrip("# ").strip()
+            continue
+        if stripped.lower().startswith("effective date"):
             continue
         qtys = extract_quantities(normalize_paraphrases(stripped))
         if not qtys:
             continue
-        # Keep the line text + primary quantity so parse_change_spec picks up the authoritative value
-        queries.append(f"{rel_path}: {stripped} to {qtys[0].raw}")
+        seen_cats: set[str] = set()
+        for q in qtys:
+            if q.category in seen_cats:
+                continue
+            seen_cats.add(q.category)
+            prefix = f"{rel_path} [{section}]" if section else rel_path
+            queries.append(f"{prefix}: {stripped} to {q.raw}")
     return queries
 
 
@@ -54,8 +65,7 @@ def check_changed_files(
     """Check changed policy files against all downstream docs and return ranked Findings."""
     candidates = collect_candidate_lines(docs_root, exclude_policies=True)
     line_lookup = {(c.file, c.line): c.text for c in candidates}
-    findings: list[Finding] = []
-    seen_keys: set[tuple[str, int, str]] = set()
+    by_loc: dict[tuple[str, int], Finding] = {}
 
     for raw_path in changed_files:
         norm = raw_path.replace("\\", "/")
@@ -72,10 +82,18 @@ def check_changed_files(
         for query in _build_policy_queries(full_path, rel):
             flags = find_conflicts_for_change(query, candidates)
             for flag in flags:
-                key = (flag.file, flag.line, flag.reason)
-                if key in seen_keys:
+                loc = (flag.file, flag.line)
+                if loc in by_loc:
+                    existing = by_loc[loc]
+                    if existing.reason != flag.reason and "ambiguous" not in existing.reason:
+                        by_loc[loc] = existing.model_copy(
+                            update={
+                                "reason": f"ambiguous match (needs human review): {existing.reason} | {flag.reason}",
+                                "proposed_edit": "",
+                            }
+                        )
                     continue
-                seen_keys.add(key)
+
                 risk = score_risk(
                     file_path=flag.file,
                     change=flag.change,
@@ -86,19 +104,18 @@ def check_changed_files(
                 fid = hashlib.sha256(
                     f"{flag.file}:{flag.line}:{flag.reason}".encode("utf-8")
                 ).hexdigest()[:10]
-                findings.append(
-                    Finding(
-                        id=f"fnd-{fid}",
-                        changed_claim=query,
-                        affected_claim=line_lookup.get((flag.file, flag.line), ""),
-                        file=flag.file,
-                        line=flag.line,
-                        reason=flag.reason,
-                        risk=risk,
-                        owner=owner,
-                    )
+                by_loc[loc] = Finding(
+                    id=f"fnd-{fid}",
+                    changed_claim=query,
+                    affected_claim=line_lookup.get(loc, ""),
+                    file=flag.file,
+                    line=flag.line,
+                    reason=flag.reason,
+                    risk=risk,
+                    owner=owner,
                 )
 
+    findings = list(by_loc.values())
     findings.sort(key=lambda f: (RISK_ORDER.get(f.risk, 9), f.file, f.line))
     return findings
 

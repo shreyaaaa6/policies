@@ -156,10 +156,16 @@ def normalize_paraphrases(text: str) -> str:
     return out
 
 
-def detect_trap_or_scope(line_text: str, file_path: str, policy_scope: str = "all") -> str | None:
+def detect_trap_or_scope(
+    line_text: str,
+    file_path: str,
+    policy_scope: str = "all",
+    section: str = "",
+) -> str | None:
     """Return a skip reason if a line is a trap or belongs to a different scope."""
     lower_line = line_text.lower()
     lower_file = file_path.lower()
+    lower_ctx = f"{section} {line_text}".lower()
 
     if "changelog" in lower_file or _CHANGELOG_RE.search(line_text):
         return "historical changelog"
@@ -167,11 +173,72 @@ def detect_trap_or_scope(line_text: str, file_path: str, policy_scope: str = "al
         return "customer case study"
     if "grandfathered" in lower_line or "legacy" in lower_file:
         return "grandfathered legacy scope"
-    if policy_scope == "standard" and ("enterprise" in lower_line or "enterprise" in lower_file):
+    if policy_scope == "standard" and ("enterprise" in lower_ctx or "enterprise" in lower_file):
         return "enterprise scope variant"
-    if "audit logs" in lower_line or "backup snapshots" in lower_line or "soc 2" in lower_line:
+    if "audit logs" in lower_line or "backup snapshots" in lower_line or "observation window" in lower_line or "soc 2" in lower_line:
         return "unrelated security/audit object"
     return None
+
+
+def _infer_subject(text: str) -> str:
+    """Infer a canonical subject tag for matching policy claims to document lines."""
+    t = text.lower()
+    if "webhook" in t:
+        return "webhook_retry"
+    if "refund" in t or "money-back" in t:
+        return "refund"
+    if "trial" in t:
+        return "trial"
+    if "credit" in t and ("10%" in t or "claiming" in t or "invoice" in t):
+        return "sla_credit"
+    if "uptime" in t:
+        return "uptime"
+    if "p1" in t or "p2" in t or "incident response" in t or "outage" in t or "first response" in t:
+        return "incident_response"
+    if "storage" in t and "seat" in t:
+        return "storage"
+    if "attachment" in t and "mb" in t:
+        return "attachment_limit"
+    if "onboarding" in t or "1-on-1" in t:
+        return "onboarding"
+    if "api" in t or "rate limit" in t or "requests per minute" in t or "req/min" in t:
+        return "api_rate"
+    if "session" in t or "timeout" in t:
+        return "admin_session"
+    if "soft-delete" in t or "retained" in t or "retention" in t or "keeps your data" in t or "purged" in t:
+        if "audit log" in t:
+            return "audit_log_purge"
+        return "data_retention"
+    if "ticket" in t and ("batch" in t or "importer" in t):
+        return "ticket_import"
+    if "starter" in t or "pro" in t:
+        if "$" in t or "price" in t or "/seat" in t or "per user" in t:
+            return "plan_price"
+    return "other"
+
+
+def _infer_tier_scope(text: str, file_path: str = "", section: str = "") -> str:
+    """Infer plan tier or incident priority scope ('enterprise', 'pro', 'starter', 'standard', 'p1', 'p2', 'all')."""
+    ctx = f"{file_path} {section} {text}".lower()
+    if "p1" in ctx or "critical" in ctx:
+        return "p1"
+    if "p2" in ctx or "degraded" in ctx:
+        return "p2"
+    if "enterprise" in ctx:
+        return "enterprise"
+    if "pro" in ctx and "starter" not in ctx:
+        return "pro"
+    if "starter" in ctx:
+        return "starter"
+    if "standard" in ctx:
+        return "standard"
+    return "all"
+
+
+def _scopes_compatible(policy_scope: str, doc_scope: str) -> bool:
+    if policy_scope == "all" or doc_scope == "all":
+        return policy_scope == doc_scope or (policy_scope in {"standard", "all"} and doc_scope in {"standard", "all"})
+    return policy_scope == doc_scope
 
 
 @dataclass(frozen=True)
@@ -192,15 +259,12 @@ def parse_change_spec(change: str) -> ChangeSpec | None:
     # Extract the target value after 'to' when present
     if " to " in lowered:
         before_to, after_to = lowered.split(" to ", maxsplit=1)
-        # Keep unit context from the full string if after_to lacks one
         quantities = extract_quantities(after_to)
         if not quantities:
-            # e.g., "starter price $15 to $19 per seat" or "pro storage 25 GB to 50 GB"
             quantities = extract_quantities(lowered)
             new_qty = quantities[-1] if quantities else None
         else:
             new_qty = quantities[0]
-        # Build topic query without numbers
         topic = re.sub(r"\$?\d+(?:\.\d+)?\+?", "", before_to).strip()
     else:
         quantities = extract_quantities(lowered)
@@ -209,6 +273,10 @@ def parse_change_spec(change: str) -> ChangeSpec | None:
 
     if new_qty is None:
         return None
+
+    inferred_scope = _infer_tier_scope(change)
+    if inferred_scope != "all":
+        scope = inferred_scope
 
     # Expand topic with domain synonyms so TF-IDF retrieves paraphrases cleanly
     expansions: list[str] = [topic]
@@ -259,6 +327,8 @@ def _has_topic_match(change_lower: str, line_lower: str) -> bool:
         (("webhook",), ("webhook",)),
     ]
     for change_keys, line_keys in topic_groups:
+        if change_keys == ("api", "rate") and "webhook" in change_lower:
+            continue
         if any(k in change_lower for k in change_keys):
             if not any(lk in line_lower for lk in line_keys):
                 return False
@@ -283,20 +353,27 @@ def find_conflicts_for_change(
     ranked = retrieve_candidates(spec.query, candidates, top_k=top_k, min_score=min_score)
     flags: list[PredictedFlag] = []
     change_lower = change.lower()
+    policy_subject = _infer_subject(change_lower)
+    policy_scope = _infer_tier_scope(change_lower)
 
     for cand, _score in ranked:
-        if detect_trap_or_scope(cand.text, cand.file, policy_scope=spec.scope) is not None:
+        if detect_trap_or_scope(cand.text, cand.file, policy_scope=spec.scope, section=cand.section) is not None:
             continue
         if not _has_topic_match(change_lower, cand.text.lower()):
+            continue
+
+        doc_subject = _infer_subject(f"{cand.section} {cand.text}")
+        if policy_subject != "other" and doc_subject != policy_subject:
+            continue
+
+        doc_scope = _infer_tier_scope(cand.text, cand.file, cand.section)
+        if policy_scope != "all" and doc_scope != "all" and not _scopes_compatible(policy_scope, doc_scope):
             continue
 
         normalized = normalize_paraphrases(cand.text)
         doc_quantities = extract_quantities(normalized)
         for dq in doc_quantities:
             if dq.category != spec.new_quantity.category:
-                continue
-            # Avoid comparing unrelated tier storage/uptime on the wrong line
-            if spec.scope == "standard" and "pro" in spec.change.lower() and "enterprise" in cand.text.lower():
                 continue
             res = compare_quantities(spec.new_quantity, dq)
             if res.is_conflict:
