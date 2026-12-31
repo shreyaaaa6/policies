@@ -179,3 +179,11 @@ Ripple assists review. It does not give legal advice or decide which of two conf
 4. Approve one patch and show the audit record.
 5. Run the Health Audit and reveal a support-hours conflict nobody edited.
 6. Close with the measured precision and recall.
+
+## 11. Measured Results (Dev Data)
+
+Evaluated on the 24-document KiteDesk dev corpus (`data/labels_dev.jsonl` + contaminated `data/labels_heldout.jsonl`, 18 conflicts and 9 traps/scope variants, counted as dev data):
+
+- **Keyword search baseline** (`labels_dev.jsonl`): Precision **42.9% (9/21)**, Recall **75.0% (9/12)**, Trap rate **100.0% (6/6)**.
+- **Ripple ClaimStore audit** (`openai/gpt-oss-20b` extraction + deterministic code comparison + `ripple.yaml` risk rules): Precision **100.0% (17/17)**, Recall **94.4% (17/18)**, Trap rate **0.0% (0/9)**. The single miss (`H-03`) is a document line that already matches the policy (`12-hour`).
+- **Note:** A fresh unseen held-out set will be evaluated separately outside this dev corpus.

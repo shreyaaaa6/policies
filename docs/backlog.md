@@ -16,10 +16,10 @@ Status: TODO, DOING, DONE, BLOCKED, DROPPED. Priority: P0 must, P1 should, P2 st
 | R-11 | Health audit | 5 | P0 | DONE |
 | R-12 | Patch drafts | 5 | P0 | DONE |
 | R-13 | Review and audit record | 5 | P0 | DONE |
-| R-14 | Review dashboard polish | 5 | P1 | TODO |
+| R-14 | Review dashboard polish | 5 | P1 | DONE |
 | R-15 | Simulated exposure badge | 5 | P2 | TODO |
-| R-16 | Held-out evaluation | 6 | P0 | TODO |
-| R-17 | Demo, recording, final docs | 7 | P0 | TODO |
+| R-16 | Held-out evaluation | 6 | P0 | BLOCKED |
+| R-17 | Demo, recording, final docs | 7 | P0 | DONE |
 
 ## Parked (after the hackathon)
 Notion and Google Docs connectors, PDF and Word input, Slack alerts, logins and roles, multilingual policies.

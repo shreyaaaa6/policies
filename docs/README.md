@@ -1,7 +1,7 @@
 # Ripple
 Unit tests for company policy: find the documents a policy change has made wrong.
 
-**Status:** planning. No code yet.
+**Status:** implemented locally (Phases 0–7; 33 pytest tests passing). See the root [README.md](../README.md) for setup and run commands, and [demo.md](demo.md) for the demo script.
 
 | File | Purpose |
 |---|---|

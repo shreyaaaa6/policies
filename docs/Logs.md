@@ -99,3 +99,12 @@ Commits: `c1b65b1` (`docs(eval): record 34-finding full-audit baseline`), `b0174
 Tests / results: `python -m pytest -v` -> 27 passed. Audit on combined dev+contaminated set: Precision `14/14` (100.0%), Recall `14/18` (77.8%), Trap rate `0/9` (0.0%).
 Problems: 4 misses (`C-05`, `C-09`, `H-03`, `H-04`) due to section-heading subject/scope inference and `enterprise-onepager.md:6` already matching `12-hour`. Note: commit `1497053` was made without a separate prior plan check for that exact edit; logged here for traceability.
 Next: wait for Shreya's instructions (stopped before any further code changes or patches).
+
+## 2026-12-31 | Day 2 | ClaimStore Audit, Review Polish & Docs
+Task: wire ClaimStore into audit/PR check, fix review UI, test E2E flow and PR comment locally, harden errors, update docs, and verify fresh clone.
+Approved by Shreya: yes.
+Done: hardened `llm.py` (429 backoff + clear errors) and `extract.py` (JSON retry); wired `ClaimStore` into `audit.py` and `cli.py`; fixed `app/review.py` (`$` escaping, wrapped diffs, risk filter, deduplication, separate Needs Human Review section); added E2E temp-copy and local PR comment tests; updated `README.md`, `docs/README.md`, `docs/whitepaper (3).md`, `docs/demo.md`, `docs/Evaluation.md`, and `docs/backlog.md`.
+Commits: `b52d5cb`, `fdf0614`, `3b14121`, `21b6f76`, `25af32d`, `docs: update readme, whitepaper, and demo script`.
+Tests / results: `python -m pytest -v` -> 33 passed. ClaimStore audit on dev+contaminated set: Precision `17/17` (100.0%), Recall `17/18` (94.4%), Trap rate `0/9` (0.0%).
+Problems: `R-16` (unseen held-out evaluation) remains `BLOCKED` until Shreya provides the fresh external held-out set; live GitHub Actions PR comment not yet triggered until pushed to GitHub.
+Next: verify fresh local clone using `README.md` steps.
