@@ -82,3 +82,48 @@ def test_extract_corrects_wrong_line_number_when_quote_exists(tmp_path: Path) ->
     result = extract_claims_from_chunk(chunk, llm)
     assert len(result.claims) == 1
     assert result.claims[0].line == 3
+
+
+def test_extract_strips_exact_line_number_prefix_only(tmp_path: Path) -> None:
+    """Exact 'N: ' prefix from numbered_text() is stripped, while unverified text is still rejected."""
+    md = "# Refund\n\n- Enterprise customers have a 30-day refund window.\n"
+    chunk = split_markdown(md, file="policies/refund-policy.md")[0]
+
+    payload = json.dumps(
+        [
+            {
+                "subject": "refund_window",
+                "attribute": "duration",
+                "value": "30",
+                "unit": "days",
+                "scope": "Enterprise",
+                "conditions": "",
+                "line": 3,
+                "quote": "3: - Enterprise customers have a 30-day refund window.",
+            },
+            {
+                "subject": "refund_window",
+                "attribute": "duration",
+                "value": "30",
+                "unit": "days",
+                "scope": "Enterprise",
+                "conditions": "",
+                "line": 3,
+                "quote": "3: - Altered quote that does not exist.",
+            },
+        ]
+    )
+
+    llm = LLMClient(
+        provider="mock",
+        model="mock-v1",
+        cache_path=tmp_path / "cache.db",
+        transport=lambda _s, _u: payload,
+    )
+
+    result = extract_claims_from_chunk(chunk, llm)
+    assert len(result.claims) == 1
+    assert result.claims[0].quote == "- Enterprise customers have a 30-day refund window."
+    assert result.rejected_count == 1
+    assert len(result.rejected_details) == 1
+

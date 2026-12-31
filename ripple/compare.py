@@ -363,7 +363,7 @@ def find_conflicts_for_change(
             continue
 
         doc_subject = _infer_subject(f"{cand.section} {cand.text}")
-        if policy_subject != "other" and doc_subject != policy_subject:
+        if policy_subject == "other" or doc_subject == "other" or doc_subject != policy_subject:
             continue
 
         doc_scope = _infer_tier_scope(cand.text, cand.file, cand.section)
