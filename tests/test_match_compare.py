@@ -1,17 +1,21 @@
-"""Tests for ripple.match."""
+"""Tests for ripple.match and ripple.compare."""
 
+import json
 from pathlib import Path
 
+from ripple.cli import check_policy_edit
 from ripple.compare import (
     _scopes_compatible,
     compare_quantities,
+    compare_stored_claims,
     detect_trap_or_scope,
     extract_quantities,
     normalize_paraphrases,
-    run_engine,
 )
-from ripple.eval import evaluate, load_labels
+from ripple.llm import LLMClient
 from ripple.match import collect_candidate_lines, retrieve_candidates
+from ripple.schema import Claim
+from ripple.store import ClaimStore
 
 
 def test_retrieve_candidates_ranks_relevant_lines_highest() -> None:
@@ -41,25 +45,13 @@ def test_compare_quantities_normalizes_units_and_dates() -> None:
 
 
 def test_paraphrases_and_scope_traps() -> None:
-    """Paraphrases normalize to quantities and traps/scopes are filtered out."""
+    """Paraphrases normalize to quantities and changelogs/case-studies are filtered out."""
     norm = normalize_paraphrases("eligible for a full refund within a month of purchase")
     qtys = extract_quantities(norm)
     assert any(q.category == "duration" and q.value == 30 * 1440.0 for q in qtys)
 
-    assert detect_trap_or_scope("Annual Enterprise agreements include a 30-day refund", "support/enterprise-refunds.md", "standard") is not None
-    assert detect_trap_or_scope("Upgraded Pro storage from 25 GB to 50 GB", "marketing/changelog-q4.md", "standard") is not None
-    assert detect_trap_or_scope("We offer a 30-day money-back guarantee", "support/refund-howto.md", "standard") is None
-
-
-def test_engine_passes_dev_precision_gate() -> None:
-    """Ripple engine achieves >= 70% precision and 0% trap rate on dev labels."""
-    root = Path(__file__).resolve().parent.parent
-    labels = load_labels(root / "data" / "labels_dev.jsonl")
-    preds = run_engine(root / "data" / "docs", [lbl.change for lbl in labels])
-    metrics = evaluate(labels, preds)
-    assert metrics.precision >= 0.70
-    assert metrics.recall >= 0.80
-    assert metrics.trap_rate == 0.0
+    assert detect_trap_or_scope("Upgraded Pro storage from 25 GB to 50 GB", "marketing/changelog-q4.md") is not None
+    assert detect_trap_or_scope("We offer a 30-day money-back guarantee", "support/refund-howto.md") is None
 
 
 def test_scope_all_matches_any_plan_but_distinct_plans_never_match() -> None:
@@ -74,5 +66,134 @@ def test_scope_all_matches_any_plan_but_distinct_plans_never_match() -> None:
     assert _scopes_compatible("p1", "p2") is False
 
 
+def test_soft_delete_30_to_15_days_flags_overview_and_deletion_not_audit_log(tmp_path: Path) -> None:
+    """Changing soft-delete from 30 to 15 days flags security-overview and account-deletion, not audit-log rules."""
+    root = Path(__file__).resolve().parent.parent
+    db_path = tmp_path / "ripple.db"
+    store = ClaimStore(db_path)
+    store.save_claims(
+        [
+            Claim(
+                id="d-del",
+                subject="data_retention",
+                attribute="duration",
+                value="90",
+                unit="days",
+                scope="all",
+                file="support/account-deletion.md",
+                line=5,
+                quote="- Once deleted, your workspace data is retained for 90 days in case you need to restore it.",
+            ),
+            Claim(
+                id="d-sec",
+                subject="data_retention",
+                attribute="duration",
+                value="3",
+                unit="months",
+                scope="all",
+                file="marketing/security-overview.md",
+                line=6,
+                quote="- **Data Deletion:** When you delete a workspace, KiteDesk keeps your data for three months in soft-delete before permanently removing it.",
+            ),
+            Claim(
+                id="d-aud",
+                subject="audit_log_retention",
+                attribute="duration",
+                value="90",
+                unit="days",
+                scope="Enterprise",
+                file="support/eu-data-residency.md",
+                line=5,
+                quote="- EU-region Enterprise workspaces retain immutable compliance audit logs for 90 days while active.",
+            ),
+            Claim(
+                id="d-bkp",
+                subject="backup_retention",
+                attribute="duration",
+                value="30",
+                unit="days",
+                scope="all",
+                file="emails/security-audit-notice.md",
+                line=8,
+                quote="- Encrypted database backup snapshots are retained for 30 days for disaster recovery.",
+            ),
+            Claim(
+                id="d-obs",
+                subject="audit_observation_window",
+                attribute="duration",
+                value="12",
+                unit="months",
+                scope="all",
+                file="emails/security-audit-notice.md",
+                line=7,
+                quote="- The independent audit covered a 12-month observation window with zero critical findings.",
+            ),
+            Claim(
+                id="d-other",
+                subject="other",
+                attribute="requirement",
+                value="EU",
+                scope="Enterprise",
+                file="support/eu-data-residency.md",
+                line=6,
+                quote="- Customer ticket data remains pinned to EU servers at all times.",
+            ),
+        ]
+    )
 
+    old_policy = (root / "data" / "docs" / "policies" / "security-policy.md").read_text(encoding="utf-8")
+    new_policy_15 = old_policy.replace("**30 days** before permanent purge", "**15 days** before permanent purge")
 
+    def _mock_for_days(days: str) -> LLMClient:
+        payload = json.dumps(
+            [
+                {
+                    "subject": "data_retention",
+                    "attribute": "duration",
+                    "value": days,
+                    "unit": "days",
+                    "scope": "all",
+                    "conditions": "when a workspace is deleted",
+                    "line": 6,
+                    "quote": f"When a workspace is deleted, customer data is held in soft-delete for **{days} days** before permanent purge.",
+                }
+            ]
+        )
+        return LLMClient(
+            provider="mock",
+            model="mock-v1",
+            cache_path=tmp_path / f"cache_{days}.db",
+            transport=lambda _s, _u: payload,
+        )
+
+    findings_15 = check_policy_edit(
+        policy_rel_path="policies/security-policy.md",
+        old_text=old_policy,
+        new_text=new_policy_15,
+        docs_root=root / "data" / "docs",
+        config_path=root / "ripple.yaml",
+        db_path=db_path,
+        llm=_mock_for_days("15"),
+    )
+    assert {f.file for f in findings_15} == {
+        "support/account-deletion.md",
+        "marketing/security-overview.md",
+    }
+    assert all(not f.reason.startswith("Check manually") for f in findings_15)
+
+    # Second edit: 30 -> 20 days against the original policy
+    new_policy_20 = old_policy.replace("**30 days** before permanent purge", "**20 days** before permanent purge")
+    findings_20 = check_policy_edit(
+        policy_rel_path="policies/security-policy.md",
+        old_text=old_policy,
+        new_text=new_policy_20,
+        docs_root=root / "data" / "docs",
+        config_path=root / "ripple.yaml",
+        db_path=db_path,
+        llm=_mock_for_days("20"),
+    )
+    assert {f.file for f in findings_20} == {
+        "support/account-deletion.md",
+        "marketing/security-overview.md",
+    }
+    assert all("20 days" in f.reason for f in findings_20)

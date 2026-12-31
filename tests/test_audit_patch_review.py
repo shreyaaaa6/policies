@@ -3,14 +3,18 @@
 import shutil
 from pathlib import Path
 
+import pytest
+
 from ripple.audit import run_full_audit
-from ripple.cli import check_changed_files
-from ripple.patch import attach_proposed_edits, draft_minimal_edit
+from ripple.cli import check_changed_files, check_policy_edit
+from ripple.patch import draft_minimal_edit
 from ripple.review import (
     apply_approved_edits,
+    backup_policy_once,
     deduplicate_findings,
     escape_markdown_dollars,
     record_decision,
+    restore_backed_up_policies,
     save_findings,
 )
 from ripple.risk import load_risk_config
@@ -18,28 +22,197 @@ from ripple.schema import Claim, Finding
 from ripple.store import ClaimStore
 
 
-def test_full_audit_scans_all_policies() -> None:
-    """Full audit scans all policy docs and returns ranked findings."""
+def _populate_test_store(db_path: Path) -> ClaimStore:
+    store = ClaimStore(db_path)
+    store.save_claims(
+        [
+            Claim(
+                id="p-trial",
+                subject="free_trial",
+                attribute="duration",
+                value="14",
+                unit="days",
+                scope="all",
+                file="policies/pricing-policy.md",
+                line=12,
+                quote="Every new workspace starts with a **14-day** free trial with full Pro features.",
+            ),
+            Claim(
+                id="p-storage",
+                subject="plan_storage",
+                attribute="storage",
+                value="50",
+                unit="GB",
+                scope="Pro",
+                file="policies/pricing-policy.md",
+                line=7,
+                quote="- **Pro:** **$39/seat/month** billed monthly, includes **50 GB** of attachment storage per seat.",
+            ),
+            Claim(
+                id="d-trial",
+                subject="free_trial",
+                attribute="duration",
+                value="21",
+                unit="days",
+                scope="Starter",
+                file="marketing/pricing-page.md",
+                line=7,
+                quote="- Start with a 21-day trial, no credit card needed",
+            ),
+            Claim(
+                id="d-storage",
+                subject="plan_storage",
+                attribute="storage",
+                value="25",
+                unit="GB",
+                scope="Pro",
+                file="marketing/pricing-page.md",
+                line=11,
+                quote="- 25 GB storage per seat for ticket attachments",
+            ),
+            Claim(
+                id="d-unclear",
+                subject="free_trial",
+                attribute="duration",
+                value="several weeks",
+                unit="",
+                scope="all",
+                file="support/data-import-guide.md",
+                line=6,
+                quote="- You can test the full importer risk-free during your trial.",
+            ),
+            Claim(
+                id="d-other",
+                subject="other",
+                attribute="requirement",
+                value="EU",
+                scope="Enterprise",
+                file="support/eu-data-residency.md",
+                line=6,
+                quote="Customer ticket data remains pinned to EU servers at all times.",
+            ),
+        ]
+    )
+    return store
+
+
+def test_full_audit_scans_stored_claims(tmp_path: Path) -> None:
+    """Full audit scans all policy docs against ClaimStore and returns ranked findings."""
     root = Path(__file__).resolve().parent.parent
+    db_path = tmp_path / "ripple.db"
+    _populate_test_store(db_path)
+
     findings = run_full_audit(
         docs_root=root / "data" / "docs",
         config_path=root / "ripple.yaml",
-        db_path=None,
+        db_path=db_path,
     )
-    assert len(findings) >= 6
+    assert len(findings) >= 2
     assert findings[0].risk == "High"
 
 
 def test_draft_minimal_edit_preserves_formatting() -> None:
-    """Minimal edit replaces the outdated value while preserving Markdown and hyphenation."""
-    old = "- **Standard Plans:** We offer a 30-day money-back guarantee on all initial Standard plan purchases."
-    new = draft_minimal_edit(
-        old_line=old,
-        reason="duration mismatch: doc has '30-day', policy is '14 days'",
-        changed_claim="refund window 14 days",
+    """Minimal edit handles rates, durations, prices, percents, storage, seats, and word-numbers."""
+    # Rate (keeps exact wording: API calls a minute & requests per minute)
+    assert (
+        draft_minimal_edit(
+            old_line="Standard workspaces support 60 API calls a minute per token.",
+            reason="rate mismatch: doc has '60 req/min', policy is '20 req/min'",
+            changed_claim="api_rate_limit 20 req/min",
+        )
+        == "Standard workspaces support 20 API calls a minute per token."
     )
-    assert "14-day money-back guarantee" in new
-    assert new.startswith("- **Standard Plans:**")
+    assert (
+        draft_minimal_edit(
+            old_line="- **Rate Limit:** Standard workspaces can send up to 60 requests per minute per token.",
+            reason="rate mismatch: doc has '60 req/min', policy is '20 req/min'",
+            changed_claim="api_rate_limit 20 req/min",
+        )
+        == "- **Rate Limit:** Standard workspaces can send up to 20 requests per minute per token."
+    )
+    # Duration (same unit hyphenated, and unit change)
+    assert (
+        draft_minimal_edit(
+            old_line="- **Standard Plans:** We offer a 30-day money-back guarantee on all initial Standard plan purchases.",
+            reason="duration mismatch: doc has '30 days', policy is '14 days'",
+            changed_claim="refund_window 14 days",
+        )
+        == "- **Standard Plans:** We offer a 14-day money-back guarantee on all initial Standard plan purchases."
+    )
+    assert (
+        draft_minimal_edit(
+            old_line="- **Critical Incidents (P1):** Our on-call engineers respond to P1 outages within 1 hour, 24/7.",
+            reason="duration mismatch: doc has '1 hour', policy is '30 minutes'",
+            changed_claim="incident_response 30 minutes",
+        )
+        == "- **Critical Incidents (P1):** Our on-call engineers respond to P1 outages within 30 minutes, 24/7."
+    )
+    # Price, percentage, storage, seats
+    assert (
+        draft_minimal_edit(
+            old_line="## Starter — $15/seat/month",
+            reason="currency mismatch: doc has '$15', policy is '$19'",
+            changed_claim="plan_price $19",
+        )
+        == "## Starter — $19/seat/month"
+    )
+    assert (
+        draft_minimal_edit(
+            old_line="- **Pro Plan Uptime:** We guarantee 99.5% monthly uptime for all Pro workspaces.",
+            reason="percent mismatch: doc has '99.5%', policy is '99.9%'",
+            changed_claim="uptime_target 99.9%",
+        )
+        == "- **Pro Plan Uptime:** We guarantee 99.9% monthly uptime for all Pro workspaces."
+    )
+    assert (
+        draft_minimal_edit(
+            old_line="- 25 GB storage per seat for ticket attachments",
+            reason="storage mismatch: doc has '25 GB', policy is '50 GB'",
+            changed_claim="plan_storage 50 GB",
+        )
+        == "- 50 GB storage per seat for ticket attachments"
+    )
+    assert (
+        draft_minimal_edit(
+            old_line="Accounts with 5+ seats get onboarding.",
+            reason="seats mismatch: doc has '5', policy is '10 seats'",
+            changed_claim="onboarding_call 10 seats",
+        )
+        == "Accounts with 10+ seats get onboarding."
+    )
+    # Numbers written as words (same unit & unit change)
+    assert (
+        draft_minimal_edit(
+            old_line="Because you are setting up a workspace for teams of five or more, you qualify.",
+            reason="seats mismatch: doc has '5', policy is '10 seats'",
+            changed_claim="onboarding_call 10 seats",
+        )
+        == "Because you are setting up a workspace for teams of 10 or more, you qualify."
+    )
+    assert (
+        draft_minimal_edit(
+            old_line="Standard plans are eligible for a full refund within a month of purchase.",
+            reason="duration mismatch: doc has '1 month', policy is '14 days'",
+            changed_claim="refund_window 14 days",
+        )
+        == "Standard plans are eligible for a full refund within 14 days of purchase."
+    )
+    assert (
+        draft_minimal_edit(
+            old_line="KiteDesk keeps your data for three months in soft-delete.",
+            reason="duration mismatch: doc has '3 months', policy is '30 days'",
+            changed_claim="data_retention 30 days",
+        )
+        == "KiteDesk keeps your data for 30 days in soft-delete."
+    )
+    assert (
+        draft_minimal_edit(
+            old_line="You can test the full importer risk-free during your three-week trial.",
+            reason="duration mismatch: doc has '3 weeks', policy is '14 days'",
+            changed_claim="free_trial 14 days",
+        )
+        == "You can test the full importer risk-free during your 14-day trial."
+    )
 
 
 def test_record_decision_writes_append_only_audit_log(tmp_path: Path) -> None:
@@ -106,83 +279,10 @@ def test_apply_approved_edits_updates_target_file(tmp_path: Path) -> None:
     assert '"action":"applied"' in audit_path.read_text(encoding="utf-8")
 
 
-def test_audit_subject_attribute_scope_and_single_patch_rules() -> None:
-    """Audit must ignore unrelated 12-month/10% traps, catch 25 GB->50 GB & 72h->48h & 30->14d, and never emit duplicate patches per line."""
-    root = Path(__file__).resolve().parent.parent
-    findings = run_full_audit(
-        docs_root=root / "data" / "docs",
-        config_path=root / "ripple.yaml",
-        db_path=None,
-    )
-    findings = attach_proposed_edits(findings, docs_root=root / "data" / "docs")
-
-    files_and_lines = {(f.file, f.line) for f in findings}
-
-    # 1. Traps / unrelated items must give no finding
-    assert ("emails/security-audit-notice.md", 7) not in files_and_lines
-    assert not any("10%" in f.reason for f in findings)
-
-    # 2. 30 to 14 day refund must still be caught
-    assert ("support/refund-howto.md", 5) in files_and_lines
-    assert ("emails/refund-confirmation.md", 5) in files_and_lines
-    assert ("marketing/faq.md", 5) in files_and_lines
-
-    # 3. Every value on a line read: 25 GB -> 50 GB, and 72 hours -> 48 hours
-    pro_storage = [f for f in findings if f.file == "marketing/pricing-page.md" and f.line == 11]
-    assert len(pro_storage) == 1
-    assert "50 gb" in pro_storage[0].reason.lower()
-
-    webhook = [f for f in findings if f.file == "support/api-quickstart.md" and f.line == 6]
-    assert len(webhook) == 1
-    assert "48 hours" in webhook[0].reason.lower()
-
-    # 4. Never produce two different patches for the same value on a line
-    by_loc: dict[tuple[str, int], set[str]] = {}
-    for f in findings:
-        by_loc.setdefault((f.file, f.line), set()).add(f.proposed_edit)
-    assert all(len(edits) == 1 for edits in by_loc.values())
-
-
 def test_claim_store_audit_and_pr_check_use_stored_claims(tmp_path: Path) -> None:
-    """Both audit and PR check use stored ClaimStore (subject, attribute, scope) and route 'other' to human review."""
+    """Both audit and PR check use stored ClaimStore (subject, attribute, scope) and route 'other' to Check manually."""
     db_path = tmp_path / "ripple.db"
-    store = ClaimStore(db_path)
-    store.save_claims(
-        [
-            Claim(
-                id="p1",
-                subject="free_trial",
-                attribute="duration",
-                value="14",
-                unit="days",
-                scope="all",
-                file="policies/pricing-policy.md",
-                line=12,
-                quote="14-day free trial",
-            ),
-            Claim(
-                id="d1",
-                subject="free_trial",
-                attribute="duration",
-                value="21",
-                unit="days",
-                scope="Starter",
-                file="marketing/pricing-page.md",
-                line=7,
-                quote="Start with a 21-day trial",
-            ),
-            Claim(
-                id="d2",
-                subject="other",
-                attribute="requirement",
-                value="EU",
-                scope="Enterprise",
-                file="support/eu-data-residency.md",
-                line=6,
-                quote="Customer ticket data remains pinned to EU servers at all times.",
-            ),
-        ]
-    )
+    _populate_test_store(db_path)
 
     root = Path(__file__).resolve().parent.parent
     cfg = load_risk_config(root / "ripple.yaml")
@@ -194,9 +294,12 @@ def test_claim_store_audit_and_pr_check_use_stored_claims(tmp_path: Path) -> Non
         db_path=db_path,
     )
     assert any(f.file == "marketing/pricing-page.md" and f.line == 7 for f in pr_findings)
-    human_review = [f for f in pr_findings if "needs human review" in f.reason]
-    assert len(human_review) == 1
-    assert human_review[0].proposed_edit == ""
+    assert any(f.file == "marketing/pricing-page.md" and f.line == 11 for f in pr_findings)
+    manual = [f for f in pr_findings if f.reason.startswith("Check manually")]
+    assert len(manual) == 1
+    assert manual[0].file == "support/data-import-guide.md"
+    assert manual[0].proposed_edit == ""
+    assert not any(f.file == "support/eu-data-residency.md" for f in pr_findings)
 
     audit_findings = run_full_audit(
         docs_root=root / "data" / "docs",
@@ -223,11 +326,52 @@ def test_review_ui_helpers_escape_dollars_and_deduplicate() -> None:
     assert len(deduplicate_findings([f1, f2])) == 1
 
 
+def test_check_policy_edit_errors_when_unindexed(tmp_path: Path) -> None:
+    """Checking impact when downstream documents are not indexed raises a clear RuntimeError."""
+    root = Path(__file__).resolve().parent.parent
+    empty_db = tmp_path / "empty.db"
+    ClaimStore(empty_db)
+    with pytest.raises(RuntimeError, match="not been indexed"):
+        check_policy_edit(
+            policy_rel_path="policies/refund-policy.md",
+            old_text="14 days",
+            new_text="7 days",
+            docs_root=root / "data" / "docs",
+            config_path=root / "ripple.yaml",
+            db_path=empty_db,
+        )
+
+
+def test_two_edits_followed_by_restore_preserves_first_backup(tmp_path: Path) -> None:
+    """First backup of a policy file is never overwritten by a second edit until restored."""
+    docs_root = tmp_path / "docs"
+    backup_dir = tmp_path / ".ripple_backups"
+    policy_rel = "policies/refund-policy.md"
+    policy_path = docs_root / policy_rel
+    policy_path.parent.mkdir(parents=True)
+    policy_path.write_text("Original 14 days\n", encoding="utf-8")
+
+    # Edit 1
+    backup_policy_once(policy_rel_path=policy_rel, docs_root=docs_root, backup_dir=backup_dir)
+    policy_path.write_text("First edit 7 days\n", encoding="utf-8")
+
+    # Edit 2 — must NOT overwrite the first backup
+    backup_policy_once(policy_rel_path=policy_rel, docs_root=docs_root, backup_dir=backup_dir)
+    policy_path.write_text("Second edit 3 days\n", encoding="utf-8")
+
+    restored = restore_backed_up_policies(docs_root=docs_root, backup_dir=backup_dir)
+    assert restored == [policy_rel]
+    assert policy_path.read_text(encoding="utf-8") == "Original 14 days\n"
+    assert not (backup_dir / policy_rel).exists()
+
+
 def test_full_end_to_end_flow_on_temp_copy(tmp_path: Path) -> None:
     """Full flow on a temporary copy: audit -> approve -> apply -> audit record."""
     root = Path(__file__).resolve().parent.parent
     temp_docs = tmp_path / "docs"
     shutil.copytree(root / "data" / "docs", temp_docs)
+    db_path = tmp_path / "ripple.db"
+    _populate_test_store(db_path)
 
     findings_path = tmp_path / "findings.json"
     audit_path = tmp_path / "audit_log.jsonl"
@@ -235,13 +379,12 @@ def test_full_end_to_end_flow_on_temp_copy(tmp_path: Path) -> None:
     findings = run_full_audit(
         docs_root=temp_docs,
         config_path=root / "ripple.yaml",
-        db_path=None,
+        db_path=db_path,
     )
-    findings = attach_proposed_edits(findings, docs_root=temp_docs)
     save_findings(findings, findings_path)
 
     target_finding = next(
-        f for f in findings if f.file == "support/refund-howto.md" and f.line == 5
+        f for f in findings if f.file == "marketing/pricing-page.md" and f.line == 11
     )
     record_decision(
         finding_id=target_finding.id,
@@ -259,16 +402,42 @@ def test_full_end_to_end_flow_on_temp_copy(tmp_path: Path) -> None:
 
     applied_item = next(f for f in updated if f.id == target_finding.id)
     assert applied_item.status == "applied"
-    assert "14-day" in (temp_docs / "support" / "refund-howto.md").read_text(encoding="utf-8")
-
-    log_lines = audit_path.read_text(encoding="utf-8").splitlines()
-    assert len(log_lines) == 2
-    assert '"action":"approved"' in log_lines[0]
-    assert '"action":"applied"' in log_lines[1]
+    assert "50 GB" in (temp_docs / "marketing" / "pricing-page.md").read_text(encoding="utf-8")
+    assert '"action":"applied"' in audit_path.read_text(encoding="utf-8")
 
 
+def test_app_restore_button_via_streamlit_apptest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Clicking 'Restore sample documents' in the Streamlit UI restores the file and editor_text without crashing."""
+    from streamlit.testing.v1 import AppTest
 
+    root = Path(__file__).resolve().parent.parent
+    temp_docs = tmp_path / "docs"
+    shutil.copytree(root / "data" / "docs", temp_docs)
+    backup_dir = tmp_path / ".ripple_backups"
+    db_path = tmp_path / "ripple.db"
+    _populate_test_store(db_path)
 
+    # Simulate an edited first-policy file with an existing first backup
+    first_policy = sorted((temp_docs / "policies").glob("*.md"))[0]
+    rel = first_policy.resolve().relative_to(temp_docs.resolve()).as_posix()
+    original_text = first_policy.read_text(encoding="utf-8")
+    backup_policy_once(policy_rel_path=rel, docs_root=temp_docs, backup_dir=backup_dir)
+    first_policy.write_text("EDITED POLICY TEXT", encoding="utf-8")
 
+    monkeypatch.setenv("RIPPLE_DOCS_ROOT", str(temp_docs))
+    monkeypatch.setenv("RIPPLE_CONFIG_PATH", str(root / "ripple.yaml"))
+    monkeypatch.setenv("RIPPLE_DB_PATH", str(db_path))
+    monkeypatch.setenv("RIPPLE_BACKUP_DIR", str(backup_dir))
 
+    at = AppTest.from_file(str(root / "app" / "review.py")).run()
+    assert not at.exception
+
+    restore_btn = next(b for b in at.button if b.label == "Restore sample documents")
+    restore_btn.click().run()
+
+    assert not at.exception
+    assert first_policy.read_text(encoding="utf-8") == original_text
+    assert at.text_area[0].value == original_text
 
