@@ -1,7 +1,8 @@
-"""Local Streamlit review dashboard for Ripple findings."""
+"""Local Streamlit Policy Impact Checker UI."""
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -11,130 +12,163 @@ if str(_REPO_ROOT) not in sys.path:
 
 import streamlit as st
 
-from ripple.audit import run_full_audit
-from ripple.patch import attach_proposed_edits
+from ripple.cli import check_policy_edit
 from ripple.review import (
-    apply_approved_edits,
+    backup_policy_once,
     deduplicate_findings,
     escape_markdown_dollars,
-    format_diff,
-    load_findings,
-    record_decision,
-    save_findings,
+    restore_backed_up_policies,
 )
 
-FINDINGS_PATH = Path("findings.json")
-AUDIT_PATH = Path("audit_log.jsonl")
-DOCS_ROOT = Path("data/docs")
+DOCS_ROOT = Path(os.getenv("RIPPLE_DOCS_ROOT", "data/docs"))
+CONFIG_PATH = Path(os.getenv("RIPPLE_CONFIG_PATH", "ripple.yaml"))
+DB_PATH = Path(os.getenv("RIPPLE_DB_PATH", "ripple.db"))
+BACKUP_DIR = Path(os.getenv("RIPPLE_BACKUP_DIR", ".ripple_backups"))
 
-st.set_page_config(page_title="Ripple Review", layout="wide")
-st.title("Ripple — Policy Drift Review")
-st.caption("Local human-in-the-loop review for downstream documentation updates.")
+st.set_page_config(page_title="Ripple — Policy Impact Checker", layout="wide")
+st.title("Ripple — Policy Impact Checker")
+st.caption("Edit a policy and check which indexed documents are affected.")
 
-with st.sidebar:
-    st.header("Audit Controls")
-    reviewer = st.text_input("Reviewer", value="shreya")
-    if st.button("Run Full Audit & Draft Patches"):
-        findings = run_full_audit(docs_root=DOCS_ROOT)
-        findings = deduplicate_findings(attach_proposed_edits(findings, docs_root=DOCS_ROOT))
-        save_findings(findings, FINDINGS_PATH)
-        st.success(f"Audited {len(findings)} finding(s).")
-        st.rerun()
+policy_files = sorted(
+    p.resolve().relative_to(DOCS_ROOT.resolve()).as_posix()
+    for p in (DOCS_ROOT / "policies").glob("*.md")
+)
 
-    if st.button("Apply Approved Edits"):
-        updated = apply_approved_edits(
-            reviewer=reviewer,
-            docs_root=DOCS_ROOT,
-            findings_path=FINDINGS_PATH,
-            audit_path=AUDIT_PATH,
-        )
-        applied_count = sum(1 for item in updated if item.status == "applied")
-        st.success(f"Applied {applied_count} approved edit(s).")
-        st.rerun()
-
-    risk_filter = st.multiselect(
-        "Filter by Risk",
-        options=["High", "Medium", "Low"],
-        default=["High", "Medium", "Low"],
-    )
-    status_filter = st.multiselect(
-        "Filter by Status",
-        options=["pending", "approved", "rejected", "applied"],
-        default=["pending", "approved"],
-    )
-
-findings = deduplicate_findings(load_findings(FINDINGS_PATH))
-if not findings:
-    st.info("No findings loaded. Click 'Run Full Audit & Draft Patches' in the sidebar.")
+if not policy_files:
+    st.error("No policy files found under policies/.")
     st.stop()
 
-selected_risks = set(risk_filter)
-selected_statuses = set(status_filter)
-visible = [
-    f for f in findings if f.risk in selected_risks and f.status in selected_statuses
-]
 
-human_review = [
-    f for f in visible if "needs human review" in f.reason.lower() or not f.proposed_edit
-]
-actionable = [
-    f for f in visible if f not in human_review
-]
+def _on_policy_change() -> None:
+    chosen = st.session_state["selected_policy"]
+    st.session_state["editor_text"] = (DOCS_ROOT / chosen).read_text(encoding="utf-8")
+    st.session_state["impact_results"] = None
+    st.session_state["impact_error"] = None
+    st.session_state["restore_notice"] = None
 
-st.write(
-    f"Showing **{len(visible)}** of **{len(findings)}** finding(s) "
-    f"({len(actionable)} with proposed patches, {len(human_review)} needing human review)."
+
+def _on_restore_click() -> None:
+    restored = restore_backed_up_policies(docs_root=DOCS_ROOT, backup_dir=BACKUP_DIR)
+    chosen = st.session_state.get("selected_policy", policy_files[0])
+    st.session_state["editor_text"] = (DOCS_ROOT / chosen).read_text(encoding="utf-8")
+    st.session_state["impact_results"] = None
+    st.session_state["impact_error"] = None
+    if restored:
+        st.session_state["restore_notice"] = (
+            f"Restored {len(restored)} edited policy file(s): {', '.join(restored)}"
+        )
+    else:
+        st.session_state["restore_notice"] = "No edited sample policy files needed restoring."
+
+
+if "selected_policy" not in st.session_state or st.session_state["selected_policy"] not in policy_files:
+    st.session_state["selected_policy"] = policy_files[0]
+if "editor_text" not in st.session_state:
+    st.session_state["editor_text"] = (
+        DOCS_ROOT / st.session_state["selected_policy"]
+    ).read_text(encoding="utf-8")
+
+with st.sidebar:
+    selected_policy = st.selectbox(
+        "Policy File",
+        options=policy_files,
+        key="selected_policy",
+        on_change=_on_policy_change,
+    )
+    st.subheader("Filter Current Results")
+    show_high = st.checkbox("High", value=True)
+    show_medium = st.checkbox("Medium", value=True)
+    show_low = st.checkbox("Low", value=True)
+
+selected_risks = {
+    level
+    for level, enabled in (("High", show_high), ("Medium", show_medium), ("Low", show_low))
+    if enabled
+}
+
+policy_path = DOCS_ROOT / selected_policy
+st.subheader(f"Editing: `{selected_policy}`")
+edited_text = st.text_area(
+    "Policy text",
+    key="editor_text",
+    height=260,
+    label_visibility="collapsed",
 )
 
-if actionable:
-    st.subheader("Proposed Patches")
-    for f in actionable:
-        with st.expander(f"[{f.risk}] {f.file}:{f.line} — {f.owner} ({f.status})", expanded=True):
-            st.markdown(f"**Reason:** {escape_markdown_dollars(f.reason)}")
-            st.markdown(f"**Policy trigger:** `{f.changed_claim}`")
-            st.markdown("**Old text:**")
-            st.text(f.affected_claim)
-            st.markdown("**Proposed edit:**")
-            st.text(f.proposed_edit)
-            diff_text = format_diff(f)
-            if diff_text:
-                st.code(diff_text, language="diff", wrap_lines=True)
+col1, col2 = st.columns([1, 1])
+check_clicked = col1.button("Check impact", type="primary")
+col2.button("Restore sample documents", on_click=_on_restore_click)
 
-            if f.status == "pending":
-                col1, col2 = st.columns(2)
-                if col1.button("Approve", key=f"approve-{f.id}"):
-                    record_decision(
-                        finding_id=f.id,
-                        action="approved",
-                        reviewer=reviewer,
-                        findings_path=FINDINGS_PATH,
-                        audit_path=AUDIT_PATH,
-                    )
-                    st.rerun()
-                if col2.button("Reject", key=f"reject-{f.id}"):
-                    record_decision(
-                        finding_id=f.id,
-                        action="rejected",
-                        reviewer=reviewer,
-                        findings_path=FINDINGS_PATH,
-                        audit_path=AUDIT_PATH,
-                    )
-                    st.rerun()
+if st.session_state.get("restore_notice"):
+    st.success(st.session_state["restore_notice"])
+    st.session_state["restore_notice"] = None
 
-if human_review:
-    st.subheader("Needs Human Review (No Auto-Patch)")
-    for f in human_review:
-        with st.expander(f"[{f.risk}] {f.file}:{f.line} — {f.owner} ({f.status})", expanded=True):
-            st.markdown(f"**Reason:** {escape_markdown_dollars(f.reason)}")
-            st.markdown("**Source text (no patch drafted):**")
-            st.text(f.affected_claim)
-            if f.status == "pending":
-                if st.button("Mark Reviewed / Dismiss", key=f"reject-{f.id}"):
-                    record_decision(
-                        finding_id=f.id,
-                        action="rejected",
-                        reviewer=reviewer,
-                        findings_path=FINDINGS_PATH,
-                        audit_path=AUDIT_PATH,
-                    )
-                    st.rerun()
+if check_clicked:
+    backup_file = BACKUP_DIR / selected_policy
+    baseline_text = (
+        backup_file.read_text(encoding="utf-8")
+        if backup_file.exists()
+        else policy_path.read_text(encoding="utf-8")
+    )
+    st.session_state["impact_error"] = None
+    if baseline_text.strip() == edited_text.strip():
+        st.session_state["impact_results"] = None
+        st.info("No changes detected in the policy text. Edit a value above, then click Check impact.")
+    else:
+        try:
+            results = check_policy_edit(
+                policy_rel_path=selected_policy,
+                old_text=baseline_text,
+                new_text=edited_text,
+                docs_root=DOCS_ROOT,
+                config_path=CONFIG_PATH,
+                db_path=DB_PATH,
+            )
+            backup_policy_once(
+                policy_rel_path=selected_policy,
+                docs_root=DOCS_ROOT,
+                backup_dir=BACKUP_DIR,
+            )
+            policy_path.write_text(edited_text, encoding="utf-8")
+            st.session_state["impact_results"] = deduplicate_findings(results)
+        except Exception as exc:
+            st.session_state["impact_results"] = None
+            st.session_state["impact_error"] = str(exc)
+
+if st.session_state.get("impact_error"):
+    st.error(st.session_state["impact_error"])
+
+results = st.session_state.get("impact_results")
+if results is not None:
+    st.divider()
+    if not results:
+        st.info("No other documents are affected by this change.")
+    else:
+        visible = [f for f in results if f.risk in selected_risks]
+        manual = [
+            f for f in visible if f.reason.startswith("Check manually") or not f.proposed_edit
+        ]
+        affected = [f for f in visible if f not in manual]
+
+        if not visible:
+            st.write("No findings match the selected risk filter.")
+        else:
+            if affected:
+                st.subheader(f"Affected Documents ({len(affected)})")
+                for f in affected:
+                    with st.expander(f"[{f.risk}] {f.file} : line {f.line}", expanded=True):
+                        st.markdown(f"**Risk:** {f.risk} — {f.risk_reason}")
+                        st.markdown(f"**Reason:** {escape_markdown_dollars(f.reason)}")
+                        st.markdown("**Current text:**")
+                        st.text(f.affected_claim)
+                        st.markdown("**Suggested text:**")
+                        st.text(f.proposed_edit)
+
+            if manual:
+                st.subheader(f"Check Manually ({len(manual)})")
+                for f in manual:
+                    with st.expander(f"[{f.risk}] {f.file} : line {f.line}", expanded=True):
+                        st.markdown(f"**Risk:** {f.risk} — {f.risk_reason}")
+                        st.markdown(f"**Reason:** {escape_markdown_dollars(f.reason)}")
+                        st.markdown("**Current text (no automatic edit):**")
+                        st.text(f.affected_claim)

@@ -158,3 +158,37 @@ def apply_approved_edits(
 
     save_findings(updated, findings_path)
     return updated
+
+
+def backup_policy_once(
+    *,
+    policy_rel_path: str,
+    docs_root: Path = Path("data/docs"),
+    backup_dir: Path = Path(".ripple_backups"),
+) -> Path:
+    """Save the first pre-edit copy of a policy file; never overwrite until restored."""
+    source = docs_root / policy_rel_path
+    backup_file = backup_dir / policy_rel_path
+    if not backup_file.exists():
+        backup_file.parent.mkdir(parents=True, exist_ok=True)
+        backup_file.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+    return backup_file
+
+
+def restore_backed_up_policies(
+    *,
+    docs_root: Path = Path("data/docs"),
+    backup_dir: Path = Path(".ripple_backups"),
+) -> list[str]:
+    """Restore only policy files backed up before UI edits and remove their backup copies."""
+    if not backup_dir.exists():
+        return []
+    restored: list[str] = []
+    for backup_file in sorted(backup_dir.rglob("*.md")):
+        rel = backup_file.resolve().relative_to(backup_dir.resolve()).as_posix()
+        target = docs_root / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(backup_file.read_text(encoding="utf-8"), encoding="utf-8")
+        backup_file.unlink()
+        restored.append(rel)
+    return restored

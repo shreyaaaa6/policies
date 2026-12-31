@@ -31,11 +31,20 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install pydantic pyyaml scikit-learn numpy python-dotenv
+          pip install pydantic pyyaml scikit-learn numpy python-dotenv openai google-genai
+
+      - name: Index documents into SQLite ClaimStore
+        env:
+          LLM_PROVIDER: ${{ secrets.LLM_PROVIDER || 'groq' }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_MODEL: ${{ secrets.LLM_MODEL || 'openai/gpt-oss-20b' }}
+        run: |
+          python -m ripple.cli index --docs-root data/docs --db ripple.db
 
       - name: Run Ripple PR check
         run: |
           python -m ripple.cli check \
+            --db ripple.db \
             --base "${{ github.event.pull_request.base.sha }}" \
             --out findings.json \
             --comment-out pr_comment.md
