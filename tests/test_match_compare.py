@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from ripple.compare import (
+    _scopes_compatible,
     compare_quantities,
     detect_trap_or_scope,
     extract_quantities,
@@ -59,6 +60,19 @@ def test_engine_passes_dev_precision_gate() -> None:
     assert metrics.precision >= 0.70
     assert metrics.recall >= 0.80
     assert metrics.trap_rate == 0.0
+
+
+def test_scope_all_matches_any_plan_but_distinct_plans_never_match() -> None:
+    """Scope 'all' matches any specific plan, while two distinct specific plans never match."""
+    for specific in ("standard", "starter", "pro", "enterprise", "p1", "p2"):
+        assert _scopes_compatible("all", specific) is True
+        assert _scopes_compatible(specific, "all") is True
+
+    assert _scopes_compatible("pro", "enterprise") is False
+    assert _scopes_compatible("standard", "enterprise") is False
+    assert _scopes_compatible("starter", "pro") is False
+    assert _scopes_compatible("p1", "p2") is False
+
 
 
 

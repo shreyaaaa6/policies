@@ -237,7 +237,7 @@ def _infer_tier_scope(text: str, file_path: str = "", section: str = "") -> str:
 
 def _scopes_compatible(policy_scope: str, doc_scope: str) -> bool:
     if policy_scope == "all" or doc_scope == "all":
-        return policy_scope == doc_scope or (policy_scope in {"standard", "all"} and doc_scope in {"standard", "all"})
+        return True
     return policy_scope == doc_scope
 
 
