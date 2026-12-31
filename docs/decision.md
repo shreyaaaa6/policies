@@ -9,9 +9,11 @@ Status: Accepted, Proposed (needs Shreya's approval), Replaced.
 | D-004 | One claim index for PR check and audit | One engine, two features | Extraction errors affect both | Accepted |
 | D-005 | Python, SQLite, Streamlit, GitHub Actions | Fast solo build, no server | Limited scale and UI | Accepted |
 | D-006 | Code compares values; rules set risk | Explainable | Rules need upkeep | Accepted |
-| D-007 | Review runs locally; approved edits become commits | GitHub inline suggestions only work on lines in the PR diff, not untouched files | No hosted review page | Accepted |
+| D-007 | Review runs locally; approved edits become commits | GitHub inline suggestions only work on lines in the PR diff, not untouched files | No hosted review page | Replaced |
 | D-008 | Choose model provider after a small test on dev documents | Compare accuracy and limits | Costs part of Day 3 | Accepted |
 | D-009 | Use Groq `openai/gpt-oss-20b` for claim extraction | Available on configured Groq key and passed 3-doc quote check | Smaller model; can switch via `LLM_MODEL` in `.env` | Accepted |
+| D-010 | Interactive policy-editor UI with ClaimStore-only matching, `ripple.yaml` risk + reason, and first-edit backup restore | Simpler demo flow; never edits downstream docs; no keyword guesswork | Requires `ripple.db` to be indexed before checking | Accepted |
+| D-011 | Separate `backup_retention` and `audit_observation_window` from `data_retention` and `audit_log_retention` in `ALLOWED_SUBJECTS` | Prevents soft-delete retention changes from matching backup snapshots or SOC 2 audit windows | Requires re-indexing `ripple.db` | Accepted |
 
 ## New decision template
 ID, date, context, options, choice, trade-off, status.
