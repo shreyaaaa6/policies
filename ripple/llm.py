@@ -59,7 +59,7 @@ def _call_gemini(*, api_key: str, model: str, system_prompt: str, user_prompt: s
 _DEFAULT_MODELS: dict[str, str] = {
     "gemini": "gemini-2.5-flash",
     "openai": "gpt-4o-mini",
-    "groq": "llama-3.3-70b-versatile",
+    "groq": "openai/gpt-oss-20b",
 }
 
 
