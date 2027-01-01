@@ -7,7 +7,7 @@ Effective Date: 2026-01-01
 - Renewal charges are non-refundable once the billing cycle begins.
 
 ## Enterprise Annual Agreements
-- Enterprise customers on annual contracts have a **30-day** refund window from the contract start date.
+- Enterprise customers on annual contracts have a **15-day** refund window from the contract start date.
 
 ## Refund Processing
 - Approved refunds are returned to the original payment method within **5 business days**.
