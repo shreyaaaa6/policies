@@ -116,3 +116,9 @@ Done: updated `docs/decision.md` (`D-010`), `.gitignore` (`.ripple_backups/`), `
 Tests / results: `python -m pytest -v` -> 34 passed; `app/review.py` compiles cleanly.
 Problems: none. Left uncommitted locally per Shreya's instruction (no `git init`, no `git commit`, no `git push`).
 Next: Shreya can open the UI with `streamlit run app/review.py` and test GitHub Actions on a PR after pushing.
+
+## 2027-01-01 | Day 3 | Drop GitHub PR Check
+Task: drop GitHub PR check (`R-10`) and focus the product on the Streamlit website while keeping the ClaimStore claim index and `ripple/report.py`.
+Approved by Shreya: yes.
+Done: deleted `.github/workflows/ripple.yml`; added `D-012` to `docs/decision.md`; marked `R-10` as `DROPPED` in `docs/backlog.md`; updated `docs/whitepaper (3).md` (moving PR check, Health Audit, and approval flow to Future Work), `README.md`, and `docs/demo.md`.
+Next: confirm `.env` is untracked, run `pytest`, re-index `ripple.db`, verify `30 -> 15` on a temporary copy, and commit in one commit.

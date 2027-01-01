@@ -23,20 +23,12 @@ LLM_MODEL=openai/gpt-oss-20b
 python -m pytest -v
 ```
 
-## CLI usage
+## CLI indexing
 
-1. **Extract & index verified claims into SQLite (`ripple.db`)** (requires `.env` with `LLM_API_KEY`):
-   ```powershell
-   python -m ripple.cli index --docs-root data/docs --db ripple.db
-   ```
-2. **Check changed policy files (PR check + sticky PR comment):**
-   ```powershell
-   python -m ripple.cli check --files data/docs/policies/refund-policy.md --out findings.json --comment-out pr_comment.md
-   ```
-3. **Run full-corpus audit & draft minimal patches:**
-   ```powershell
-   python -m ripple.cli audit --draft-patches --out findings.json
-   ```
+Extract & index verified claims into SQLite (`ripple.db`) (requires `.env` with `LLM_API_KEY`):
+```powershell
+python -m ripple.cli index --docs-root data/docs --db ripple.db
+```
 
 ## Open the local policy impact checker UI
 

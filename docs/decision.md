@@ -14,6 +14,7 @@ Status: Accepted, Proposed (needs Shreya's approval), Replaced.
 | D-009 | Use Groq `openai/gpt-oss-20b` for claim extraction | Available on configured Groq key and passed 3-doc quote check | Smaller model; can switch via `LLM_MODEL` in `.env` | Accepted |
 | D-010 | Interactive policy-editor UI with ClaimStore-only matching, `ripple.yaml` risk + reason, and first-edit backup restore | Simpler demo flow; never edits downstream docs; no keyword guesswork | Requires `ripple.db` to be indexed before checking | Accepted |
 | D-011 | Separate `backup_retention` and `audit_observation_window` from `data_retention` and `audit_log_retention` in `ALLOWED_SUBJECTS` | Prevents soft-delete retention changes from matching backup snapshots or SOC 2 audit windows | Requires re-indexing `ripple.db` | Accepted |
+| D-012 | Drop GitHub PR check; the Streamlit website is the product (replaces only the PR-check parts of D-004 and D-005; the ClaimStore claim index stays) | Focuses the product on interactive policy-impact checking in the website | No automated GitHub PR comments | Accepted |
 
 ## New decision template
 ID, date, context, options, choice, trade-off, status.

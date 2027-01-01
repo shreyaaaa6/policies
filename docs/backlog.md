@@ -12,7 +12,7 @@ Status: TODO, DOING, DONE, BLOCKED, DROPPED. Priority: P0 must, P1 should, P2 st
 | R-07 | Evaluation script and baseline | 3 | P0 | DONE |
 | R-08 | Matching and comparison | 3 | P0 | DONE |
 | R-09 | Risk rules and owners | 4 | P0 | DONE |
-| R-10 | PR comment via GitHub Actions | 4 | P0 | DONE |
+| R-10 | PR comment via GitHub Actions | 4 | P0 | DROPPED |
 | R-11 | Health audit | 5 | P0 | DONE |
 | R-12 | Patch drafts | 5 | P0 | DONE |
 | R-13 | Review and audit record | 5 | P0 | DONE |

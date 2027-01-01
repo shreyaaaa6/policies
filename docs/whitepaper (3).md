@@ -52,21 +52,17 @@ Two claims conflict when their subject and attribute match, their scopes overlap
 
 | Feature | What it does |
 |---|---|
-| Claim index | Stores claims with their sources. Re-processes only changed files. |
-| Pull request check | Comments on a policy PR with the affected documents. |
-| Risk scoring | Labels each conflict using document type and audience. |
-| Policy Health Audit | Scans the whole knowledge base without any edit. |
-| Draft patches | Shows old and new text side by side. |
-| Owner tagging | Routes each fix to Legal, Support or Marketing. |
-| Audit trail | Records who approved or rejected what, and when. |
+| Claim index | Stores claims with their sources in SQLite (`ripple.db`). |
+| Interactive Impact Checker | Edit a policy in the website, detect changed values, and search other documents for matching subject and scope. |
+| Risk scoring | Labels each conflict using fixed rules in `ripple.yaml` (legal/customer-facing = High, internal = Medium, other = Low). |
+| Suggested edits | Shows current and suggested text side by side without modifying other documents. |
+| Owner tagging | Routes each finding to Legal, Support, or Marketing. |
+| Safe restore | Restores edited sample policies from their first pre-edit backup. |
 
-### Stretch (only if core is done by day 12)
+### Future Work / Roadmap (after the hackathon)
 
-- A richer review dashboard.
-- A simulated exposure badge, using a mock email send log and clearly labelled as simulated.
-
-### Roadmap (after the hackathon)
-
+- GitHub PR check and automated PR comments.
+- Full-corpus Health Audit and one-click approval/commit workflow.
 - Notion and Google Docs connectors.
 - PDF and Word support.
 - Slack alerts, logins and roles.
