@@ -5,13 +5,18 @@
   const checkSpinner = document.getElementById("check-spinner");
   const checkLabel = document.getElementById("check-label");
   const restoreBtn = document.getElementById("restore-btn");
+  const restoreConfirm = document.getElementById("restore-confirm");
+  const confirmRestoreBtn = document.getElementById("confirm-restore-btn");
+  const cancelRestoreBtn = document.getElementById("cancel-restore-btn");
   const statusBanner = document.getElementById("status-banner");
   const errorBanner = document.getElementById("error-banner");
+  const actionBanner = document.getElementById("action-banner");
   const emptyState = document.getElementById("empty-state");
   const resultsPanel = document.getElementById("results-panel");
   const affectedHeading = document.getElementById("affected-heading");
   const affectedList = document.getElementById("affected-list");
   const nothingAffected = document.getElementById("nothing-affected");
+  const allHandled = document.getElementById("all-handled");
   const filterEmpty = document.getElementById("filter-empty");
   const manualSection = document.getElementById("manual-section");
   const manualList = document.getElementById("manual-list");
@@ -22,10 +27,12 @@
 
   const activeRisks = new Set(["High", "Medium", "Low"]);
   let lastData = null;
+  let hadAnyFindings = false;
 
-  function showBanner(el, msg) {
+  function showBanner(el, msg, variant) {
     el.textContent = msg;
-    el.classList.remove("hidden");
+    el.classList.remove("hidden", "banner-success", "banner-warning", "banner-error");
+    if (variant) el.classList.add(variant);
   }
 
   function hideBanner(el) {
@@ -35,7 +42,9 @@
 
   function clearResults() {
     lastData = null;
+    hadAnyFindings = false;
     hideBanner(errorBanner);
+    hideBanner(actionBanner);
     resultsPanel.classList.add("hidden");
     emptyState.classList.remove("hidden");
   }
@@ -104,6 +113,58 @@
     return box;
   }
 
+  async function handleCardAction(action, item, buttons) {
+    buttons.forEach((b) => {
+      b.disabled = true;
+    });
+    hideBanner(errorBanner);
+    hideBanner(actionBanner);
+
+    const endpoint = action === "apply" ? "/api/apply" : "/api/reject";
+    try {
+      const resp = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ finding_id: item.id }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        showBanner(errorBanner, data.detail || "Action failed.", "banner-error");
+        buttons.forEach((b) => {
+          b.disabled = false;
+        });
+        return;
+      }
+
+      if (lastData) {
+        lastData.affected = (lastData.affected || []).filter((x) => x.id !== item.id);
+        lastData.manual = (lastData.manual || []).filter((x) => x.id !== item.id);
+      }
+      renderResults();
+
+      if (data.index_warning) {
+        showBanner(actionBanner, data.index_warning, "banner-warning");
+      } else if (action === "apply") {
+        showBanner(
+          actionBanner,
+          `Applied update to ${item.file} (line ${item.line}).`,
+          "banner-success"
+        );
+      } else {
+        showBanner(
+          actionBanner,
+          `Rejected finding for ${item.file} (line ${item.line}). No file changed.`,
+          "banner-success"
+        );
+      }
+    } catch (err) {
+      showBanner(errorBanner, `Network error: ${err.message}`, "banner-error");
+      buttons.forEach((b) => {
+        b.disabled = false;
+      });
+    }
+  }
+
   function buildResultCard(item, isManual) {
     const card = document.createElement("article");
     card.className = "result-card";
@@ -134,6 +195,30 @@
     if (!isManual && item.suggested !== null) {
       card.appendChild(buildDiffBox("suggested", item.current, item.suggested));
     }
+
+    const actionsRow = document.createElement("div");
+    actionsRow.className = "card-actions";
+    const cardButtons = [];
+
+    if (!isManual && item.suggested !== null) {
+      const applyBtn = document.createElement("button");
+      applyBtn.type = "button";
+      applyBtn.className = "btn btn-primary btn-sm";
+      applyBtn.textContent = "Approve & Apply";
+      cardButtons.push(applyBtn);
+      applyBtn.addEventListener("click", () => handleCardAction("apply", item, cardButtons));
+      actionsRow.appendChild(applyBtn);
+    }
+
+    const rejectBtn = document.createElement("button");
+    rejectBtn.type = "button";
+    rejectBtn.className = "btn btn-secondary btn-sm";
+    rejectBtn.textContent = "Reject";
+    cardButtons.push(rejectBtn);
+    rejectBtn.addEventListener("click", () => handleCardAction("reject", item, cardButtons));
+    actionsRow.appendChild(rejectBtn);
+
+    card.appendChild(actionsRow);
     return card;
   }
 
@@ -164,13 +249,15 @@
     manualList.replaceChildren();
 
     if (allAffected.length === 0 && allManual.length === 0) {
-      nothingAffected.classList.remove("hidden");
+      nothingAffected.classList.toggle("hidden", hadAnyFindings);
+      allHandled.classList.toggle("hidden", !hadAnyFindings);
       filterEmpty.classList.add("hidden");
       manualSection.classList.add("hidden");
       return;
     }
 
     nothingAffected.classList.add("hidden");
+    allHandled.classList.add("hidden");
 
     if (filteredAffected.length === 0 && filteredManual.length === 0) {
       filterEmpty.classList.remove("hidden");
@@ -196,32 +283,44 @@
   async function loadPolicyText(name) {
     clearResults();
     hideBanner(statusBanner);
-    const resp = await fetch(`/api/policies/${encodeURIComponent(name)}`);
-    if (!resp.ok) {
-      const err = await resp.json().catch(() => ({}));
-      showBanner(errorBanner, err.detail || "Failed to load policy.");
-      return;
+    restoreConfirm.classList.add("hidden");
+    try {
+      const resp = await fetch(`/api/policies/${encodeURIComponent(name)}`, {
+        cache: "no-store",
+      });
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => ({}));
+        showBanner(errorBanner, err.detail || "Failed to load policy.", "banner-error");
+        return;
+      }
+      const data = await resp.json();
+      textEl.defaultValue = data.text;
+      textEl.value = data.text;
+    } catch (err) {
+      showBanner(errorBanner, `Failed to load policy: ${err.message}`, "banner-error");
     }
-    const data = await resp.json();
-    textEl.value = data.text;
   }
 
   async function init() {
-    const resp = await fetch("/api/policies");
-    if (!resp.ok) {
-      showBanner(errorBanner, "Failed to load policy list.");
-      return;
-    }
-    const policies = await resp.json();
-    selectEl.replaceChildren();
-    policies.forEach((p) => {
-      const opt = document.createElement("option");
-      opt.value = p.name;
-      opt.textContent = p.title;
-      selectEl.appendChild(opt);
-    });
-    if (policies.length > 0) {
-      await loadPolicyText(policies[0].name);
+    try {
+      const resp = await fetch("/api/policies", { cache: "no-store" });
+      if (!resp.ok) {
+        showBanner(errorBanner, "Failed to load policy list.", "banner-error");
+        return;
+      }
+      const policies = await resp.json();
+      selectEl.replaceChildren();
+      policies.forEach((p) => {
+        const opt = document.createElement("option");
+        opt.value = p.name;
+        opt.textContent = p.title;
+        selectEl.appendChild(opt);
+      });
+      if (policies.length > 0) {
+        await loadPolicyText(policies[0].name);
+      }
+    } catch (err) {
+      showBanner(errorBanner, `Failed to load policy list: ${err.message}`, "banner-error");
     }
   }
 
@@ -253,6 +352,8 @@
   checkBtn.addEventListener("click", async () => {
     hideBanner(errorBanner);
     hideBanner(statusBanner);
+    hideBanner(actionBanner);
+    restoreConfirm.classList.add("hidden");
     setBusy(true);
     try {
       const resp = await fetch("/api/check", {
@@ -265,7 +366,7 @@
         lastData = null;
         resultsPanel.classList.add("hidden");
         emptyState.classList.add("hidden");
-        showBanner(errorBanner, data.detail || "Check impact failed.");
+        showBanner(errorBanner, data.detail || "Check impact failed.", "banner-error");
         return;
       }
       if (data.unchanged) {
@@ -277,17 +378,31 @@
         return;
       }
       lastData = data;
+      hadAnyFindings =
+        (data.affected || []).length > 0 || (data.manual || []).length > 0;
       renderResults();
     } catch (err) {
-      showBanner(errorBanner, `Network error: ${err.message}`);
+      showBanner(errorBanner, `Network error: ${err.message}`, "banner-error");
     } finally {
       setBusy(false);
     }
   });
 
-  restoreBtn.addEventListener("click", async () => {
+  restoreBtn.addEventListener("click", () => {
     hideBanner(errorBanner);
     hideBanner(statusBanner);
+    restoreConfirm.classList.toggle("hidden");
+  });
+
+  cancelRestoreBtn.addEventListener("click", () => {
+    restoreConfirm.classList.add("hidden");
+  });
+
+  confirmRestoreBtn.addEventListener("click", async () => {
+    restoreConfirm.classList.add("hidden");
+    hideBanner(errorBanner);
+    hideBanner(statusBanner);
+    hideBanner(actionBanner);
     setBusy(true);
     try {
       const resp = await fetch("/api/restore", {
@@ -297,20 +412,21 @@
       });
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok) {
-        showBanner(errorBanner, data.detail || "Restore failed.");
+        showBanner(errorBanner, data.detail || "Restore failed.", "banner-error");
         return;
       }
+      textEl.defaultValue = data.text;
       textEl.value = data.text;
       clearResults();
       const restoredCount = (data.restored || []).length;
       showBanner(
         statusBanner,
         restoredCount > 0
-          ? `Restored ${restoredCount} edited policy file(s).`
-          : "No edited sample policy files needed restoring."
+          ? `Restored ${restoredCount} edited document(s).`
+          : "No edited sample documents needed restoring."
       );
     } catch (err) {
-      showBanner(errorBanner, `Network error: ${err.message}`);
+      showBanner(errorBanner, `Network error: ${err.message}`, "banner-error");
     } finally {
       setBusy(false);
     }

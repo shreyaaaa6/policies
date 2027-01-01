@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import difflib
 import json
+import os
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-from ripple.schema import AuditRecord, Finding
+from ripple.schema import AuditRecord, Claim, Finding
+from ripple.store import ClaimStore
 
 
 def escape_markdown_dollars(text: str) -> str:
@@ -188,7 +191,100 @@ def restore_backed_up_policies(
         rel = backup_file.resolve().relative_to(backup_dir.resolve()).as_posix()
         target = docs_root / rel
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(backup_file.read_text(encoding="utf-8"), encoding="utf-8")
+        target.write_bytes(backup_file.read_bytes())
         backup_file.unlink()
         restored.append(rel)
     return restored
+
+
+def backup_file_once(
+    *,
+    rel_path: str,
+    docs_root: Path = Path("data/docs"),
+    backup_dir: Path = Path(".ripple_backups"),
+) -> Path:
+    """Save the first pre-edit byte-exact copy of any doc file; never overwrite until restored."""
+    source = docs_root / rel_path
+    backup_file = backup_dir / rel_path
+    if not backup_file.exists():
+        backup_file.parent.mkdir(parents=True, exist_ok=True)
+        backup_file.write_bytes(source.read_bytes())
+    return backup_file
+
+
+def backup_claims_once(
+    *,
+    rel_path: str,
+    store: ClaimStore,
+    backup_dir: Path = Path(".ripple_backups"),
+) -> Path:
+    """Save the first ClaimStore snapshot for rel_path before patching; never overwrite until restored."""
+    claims_backup = backup_dir / "_claims" / f"{rel_path}.json"
+    if not claims_backup.exists():
+        claims_backup.parent.mkdir(parents=True, exist_ok=True)
+        claims = [c.model_dump() for c in store.list_claims(file=rel_path)]
+        claims_backup.write_text(json.dumps(claims, indent=2), encoding="utf-8")
+    return claims_backup
+
+
+def restore_backed_up_claims(
+    *,
+    rel_path: str,
+    store: ClaimStore,
+    backup_dir: Path = Path(".ripple_backups"),
+) -> None:
+    """Restore ClaimStore entries for rel_path from its pre-patch snapshot if present."""
+    claims_backup = backup_dir / "_claims" / f"{rel_path}.json"
+    if not claims_backup.exists():
+        return
+    raw = json.loads(claims_backup.read_text(encoding="utf-8"))
+    store.delete_claims_for_file(rel_path)
+    if raw:
+        store.save_claims([Claim(**item) for item in raw])
+    claims_backup.unlink()
+
+
+def apply_single_line_patch(
+    *,
+    target_path: Path,
+    line_no: int,
+    expected_current: str,
+    replacement: str,
+) -> None:
+    """Atomically replace a single line in target_path, preserving line endings and encoding."""
+    raw_bytes = target_path.read_bytes()
+    text = raw_bytes.decode("utf-8")
+    lines_with_endings = text.splitlines(keepends=True)
+
+    if not (1 <= line_no <= len(lines_with_endings)):
+        raise ValueError(f"Line {line_no} is out of range for {target_path.name}; please check again.")
+
+    orig_line_full = lines_with_endings[line_no - 1]
+    if orig_line_full.endswith("\r\n"):
+        ending = "\r\n"
+        orig_body = orig_line_full[:-2]
+    elif orig_line_full.endswith("\n"):
+        ending = "\n"
+        orig_body = orig_line_full[:-1]
+    elif orig_line_full.endswith("\r"):
+        ending = "\r"
+        orig_body = orig_line_full[:-1]
+    else:
+        ending = ""
+        orig_body = orig_line_full
+
+    if orig_body != expected_current:
+        raise ValueError("Line changed since last check; please check again.")
+
+    lines_with_endings[line_no - 1] = replacement + ending
+    new_bytes = "".join(lines_with_endings).encode("utf-8")
+
+    fd, tmp_name = tempfile.mkstemp(dir=target_path.parent, prefix=".ripple_tmp_")
+    try:
+        with os.fdopen(fd, "wb") as tmp_fh:
+            tmp_fh.write(new_bytes)
+        os.replace(tmp_name, target_path)
+    except Exception:
+        if os.path.exists(tmp_name):
+            os.unlink(tmp_name)
+        raise

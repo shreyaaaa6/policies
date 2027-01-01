@@ -41,7 +41,8 @@ Then open `http://127.0.0.1:8000` in your browser.
 In the UI:
 1. Pick a policy file from `data/docs/policies/`.
 2. Edit its text and click **Check impact** (requires `ripple.db` to be indexed via `python -m ripple.cli index`).
-3. Inspect affected documents (with `file`, `line`, `risk`, `risk_reason`, `Now` and `Suggested` diffs) and **Check manually** items (no auto-patch), filter by `High`/`Medium`/`Low`, and click **Restore sample documents** to restore any UI-edited policy files from their first backup.
+3. Inspect affected documents (with `file`, `line`, `risk`, `risk_reason`, `Now` and `Suggested` diffs) and **Check manually** items, filter by `High`/`Medium`/`Low`, and click **Approve & Apply** (patches that single line, updates `ClaimStore`, and logs to `audit_log.jsonl`) or **Reject** (dismisses for the current check without changing files).
+4. Click **Restore sample documents** (and confirm in-page) to restore edited policies, patched documents, and their `ClaimStore` index entries from their first backups.
 
 *(Legacy Streamlit UI remains available at `streamlit run app/review.py` until confirmed.)*
 

@@ -125,6 +125,14 @@ Commits: `feat(web): add FastAPI server and custom web UI matching design mockup
 Tests / results: `python -m pytest -v` -> 38 passed. Note: Chrome DevTools browser inspection was blocked (`DevToolsActivePort` not enabled on this machine).
 Next: Shreya starts the page with `python -m web.server` and verifies it in her browser at `http://127.0.0.1:8000`.
 
+## 2027-01-01 | Day 3 | Approve & Apply, Reject, Audit Log & Full Restore
+Task: add Approve & Apply and Reject buttons to each result card in the FastAPI web page, with atomic single-line patching, index updates, audit logging, and full restore.
+Approved by Shreya: yes.
+Done: updated `ripple/schema.py`, `ripple/review.py`, `web/server.py`, `web/index.html`, `web/styles.css`, `web/app.js`, `tests/test_web_server.py`, `README.md`, `docs/whitepaper (3).md`, and `docs/decision.md` (`D-014`).
+Commits: `feat(web): add Approve & Apply, Reject, audit logging, and full restore`.
+Tests / results: `python -m pytest -v` -> 41 passed. Verified live Uvicorn `POST /api/check`, `/api/apply`, `/api/reject`, `/api/restore` on temporary copies.
+Next: Shreya starts the page with `python -m web.server` and opens `http://127.0.0.1:8000`.
+
 ## 2027-01-01 | Day 3 | Drop GitHub PR Check
 Task: drop GitHub PR check (`R-10`) and focus the product on the Streamlit website while keeping the ClaimStore claim index and `ripple/report.py`.
 Approved by Shreya: yes.

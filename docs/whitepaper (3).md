@@ -55,9 +55,9 @@ Two claims conflict when their subject and attribute match, their scopes overlap
 | Claim index | Stores claims with their sources in SQLite (`ripple.db`). |
 | Interactive Impact Checker | Edit a policy in the website, detect changed values, and search other documents for matching subject and scope. |
 | Risk scoring | Labels each conflict using fixed rules in `ripple.yaml` (legal/customer-facing = High, internal = Medium, other = Low). |
-| Suggested edits | Shows current and suggested text side by side without modifying other documents. |
+| Suggested edits & apply | Shows current and suggested text side by side; **Approve & Apply** patches only that single line atomically, updates the index, and logs to `audit_log.jsonl`. **Reject** dismisses without touching files. |
 | Owner tagging | Routes each finding to Legal, Support, or Marketing. |
-| Safe restore | Restores edited sample policies from their first pre-edit backup. |
+| Safe restore | Restores edited sample policies, patched documents, and their index entries from their first pre-edit backup after in-page confirmation. |
 
 ### Future Work / Roadmap (after the hackathon)
 

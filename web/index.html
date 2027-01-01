@@ -42,11 +42,26 @@
         </button>
       </div>
 
+      <div id="restore-confirm" class="confirm-box hidden" role="dialog" aria-label="Confirm restore">
+        <p class="confirm-text">
+          Restore the edited policy and all patched documents back to their original sample text?
+        </p>
+        <div class="actions">
+          <button id="confirm-restore-btn" class="btn btn-primary btn-sm" type="button">
+            Confirm restore
+          </button>
+          <button id="cancel-restore-btn" class="btn btn-secondary btn-sm" type="button">
+            Cancel
+          </button>
+        </div>
+      </div>
+
       <div id="status-banner" class="banner hidden" role="status"></div>
     </section>
 
     <section class="results-col">
       <div id="error-banner" class="banner banner-error hidden" role="alert"></div>
+      <div id="action-banner" class="banner hidden" role="status"></div>
 
       <div id="empty-state" class="empty-card">
         <p class="empty-text">
@@ -74,6 +89,9 @@
         <div id="nothing-affected" class="empty-card hidden">
           <p class="empty-text">No other documents are affected by this change.</p>
         </div>
+        <div id="all-handled" class="empty-card hidden">
+          <p class="empty-text">All results have been handled.</p>
+        </div>
         <div id="filter-empty" class="empty-card hidden">
           <p class="empty-text">No affected documents match the selected risk filters.</p>
         </div>
@@ -86,6 +104,6 @@
     </section>
   </main>
 
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=3"></script>
 </body>
 </html>

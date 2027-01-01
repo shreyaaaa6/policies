@@ -40,7 +40,7 @@ class AuditRecord(BaseModel):
     """Append-only audit log entry for a human review decision."""
 
     finding_id: str = Field(..., min_length=1)
-    action: str = Field(..., pattern="^(approved|rejected|applied)$")
+    action: str = Field(..., pattern="^(approved|rejected|applied|restored)$")
     reviewer: str = Field(..., min_length=1)
     time: str = Field(..., min_length=1)
     old_text: str = Field(...)
