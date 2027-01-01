@@ -33,13 +33,17 @@ python -m ripple.cli index --docs-root data/docs --db ripple.db
 ## Open the local policy impact checker UI
 
 ```powershell
-streamlit run app/review.py
+python -m web.server
 ```
+
+Then open `http://127.0.0.1:8000` in your browser.
 
 In the UI:
 1. Pick a policy file from `data/docs/policies/`.
 2. Edit its text and click **Check impact** (requires `ripple.db` to be indexed via `python -m ripple.cli index`).
-3. Inspect affected documents (with `file`, `line`, `current text`, `suggested text`, and `ripple.yaml` risk + reason) and **Check manually** items (no auto-patch), filter current results by `High`/`Medium`/`Low`, and click **Restore sample documents** to restore any UI-edited policy files from their first backup.
+3. Inspect affected documents (with `file`, `line`, `risk`, `risk_reason`, `Now` and `Suggested` diffs) and **Check manually** items (no auto-patch), filter by `High`/`Medium`/`Low`, and click **Restore sample documents** to restore any UI-edited policy files from their first backup.
+
+*(Legacy Streamlit UI remains available at `streamlit run app/review.py` until confirmed.)*
 
 ## Measured Results (Dev Data)
 

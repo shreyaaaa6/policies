@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ripple — Policy Impact Checker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <span class="brand">Ripple</span>
+      <span class="tagline">See what a policy change breaks before you publish it</span>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="card editor-card">
+      <h1 class="card-title">Edit a policy</h1>
+
+      <label class="field-label" for="policy-select">Policy file</label>
+      <div class="select-wrap">
+        <select id="policy-select" class="policy-select"></select>
+      </div>
+
+      <label class="field-label" for="policy-text">Policy text</label>
+      <textarea id="policy-text" class="policy-textarea" spellcheck="false"></textarea>
+
+      <div class="actions">
+        <button id="check-btn" class="btn btn-primary" type="button">
+          <span id="check-spinner" class="spinner hidden" aria-hidden="true"></span>
+          <span id="check-label">Check impact</span>
+        </button>
+        <button id="restore-btn" class="btn btn-secondary" type="button">
+          Restore sample documents
+        </button>
+      </div>
+
+      <div id="status-banner" class="banner hidden" role="status"></div>
+    </section>
+
+    <section class="results-col">
+      <div id="error-banner" class="banner banner-error hidden" role="alert"></div>
+
+      <div id="empty-state" class="empty-card">
+        <p class="empty-text">
+          Edit a policy on the left and click <strong>Check impact</strong> to see which documents are affected.
+        </p>
+      </div>
+
+      <div id="results-panel" class="hidden">
+        <div class="results-header">
+          <h2 id="affected-heading" class="results-title">0 documents affected</h2>
+          <div class="filter-chips" role="group" aria-label="Filter by risk">
+            <button type="button" class="chip chip-high active" data-risk="High">
+              High <span id="count-high">0</span>
+            </button>
+            <button type="button" class="chip chip-medium active" data-risk="Medium">
+              Medium <span id="count-medium">0</span>
+            </button>
+            <button type="button" class="chip chip-low active" data-risk="Low">
+              Low <span id="count-low">0</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="affected-list" class="result-list"></div>
+        <div id="nothing-affected" class="empty-card hidden">
+          <p class="empty-text">No other documents are affected by this change.</p>
+        </div>
+        <div id="filter-empty" class="empty-card hidden">
+          <p class="empty-text">No affected documents match the selected risk filters.</p>
+        </div>
+
+        <div id="manual-section" class="manual-section hidden">
+          <h3 class="manual-title">Check manually</h3>
+          <div id="manual-list" class="result-list"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

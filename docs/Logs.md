@@ -117,6 +117,14 @@ Tests / results: `python -m pytest -v` -> 34 passed; `app/review.py` compiles cl
 Problems: none. Left uncommitted locally per Shreya's instruction (no `git init`, no `git commit`, no `git push`).
 Next: Shreya can open the UI with `streamlit run app/review.py` and test GitHub Actions on a PR after pushing.
 
+## 2027-01-01 | Day 3 | Custom Web UI (FastAPI + Vanilla JS)
+Task: replace Streamlit UI with custom FastAPI + HTML/CSS/JS web page matching `design/Main.png`.
+Approved by Shreya: yes.
+Done: added `web/server.py`, `web/index.html`, `web/styles.css`, `web/app.js`, and `tests/test_web_server.py`; updated `README.md` and `docs/decision.md` (`D-013`). Kept `app/review.py` until Shreya confirms the new page works.
+Commits: `feat(web): add FastAPI server and custom web UI matching design mockup`.
+Tests / results: `python -m pytest -v` -> 38 passed. Note: Chrome DevTools browser inspection was blocked (`DevToolsActivePort` not enabled on this machine).
+Next: Shreya starts the page with `python -m web.server` and verifies it in her browser at `http://127.0.0.1:8000`.
+
 ## 2027-01-01 | Day 3 | Drop GitHub PR Check
 Task: drop GitHub PR check (`R-10`) and focus the product on the Streamlit website while keeping the ClaimStore claim index and `ripple/report.py`.
 Approved by Shreya: yes.
